@@ -55,6 +55,14 @@ Evaluating one candidate is closed-form physics (terrain, earth bulge, Fresnel, 
 
 It is **not** a greedy, divide-and-conquer or genetic/metaheuristic algorithm: there is no randomness, and nothing is decided by committing to a locally best step. The only greedy-like part is the stopping rule (stop at the first layer that has a viable route).
 
+**Compare algorithms in the planner**
+
+Open a blocked direct link with no repeaters, for example the [four-repeater Arequipa case](https://franco0209.github.io/radio-link-planner/#a=-16.60723%2C-71.75971&b=-16.49277%2C-71.64029). Choose a method in the sidebar before requesting suggestions, or compare all 11 configurations. Automatic mode keeps the short-route search and layered fallback. Each explicit choice runs its own graph strategy from the first attempt through validation retries.
+
+The comparison runs sequentially along A–B. Each row reports the best validated outcome found, the number and common height of repeater masts, search time and retries. Cancelling preserves completed rows. Changing the link or radio settings clears them. Ordinary suggestions can additionally include off-axis sites. A missing route from a heuristic does not establish infeasibility.
+
+The timer measures one run including graph retries, excluding worker startup, terrain retrieval and hop validation. Use the repeated benchmark scripts for research comparisons.
+
 **Input**
 
 - The A–B terrain profile already loaded: `n` samples (distance, ground elevation, coordinates), `n ≤ 400`, about one every 120 m.
@@ -91,7 +99,7 @@ Why this ordering: a solution with one repeater is never replaced by one with tw
 | Memory | `O(P² + n)` | Memo table and cached slices |
 | Best case | `O(C · n)` | Stops at the first mast height with a viable single repeater |
 
-Measured on a desktop: about **20 ms** for the real Arequipa → Chiguata example, **under 600 ms** in the worst case (400 samples and nothing viable, so every pass runs). The on-line search runs without blocking the interface and makes **no extra elevation requests**.
+The baseline scores slices of the direct profile. The planner also samples each shortlisted hop separately at the coordinates saved in the share link. This can require additional elevation requests outside the bundled tiles. If every viable candidate fails this check, the planner excludes failed hop and height combinations and retries the graph search up to eight times. Run `npm run bench:validation` to reproduce the [validation results](docs/bench-validation.csv).
 
 **How exact is it?**
 

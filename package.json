@@ -12,6 +12,7 @@
     "bench:repeaters": "rolldown scripts/bench-repeaters.ts -p node -f esm -o node_modules/.vite/bench-repeaters.mjs && node node_modules/.vite/bench-repeaters.mjs",
     "bench:graph": "rolldown scripts/bench-repeater-graph.ts -p node -f esm -o node_modules/.vite/bench-repeater-graph.mjs && node node_modules/.vite/bench-repeater-graph.mjs",
     "bench:algorithms": "rolldown scripts/bench-repeater-algorithms.ts -p node -f esm -o node_modules/.vite/bench-repeater-algorithms.mjs && node node_modules/.vite/bench-repeater-algorithms.mjs",
+    "bench:validation": "rolldown scripts/bench-validation.ts -p node -f esm -o node_modules/.vite/bench-validation.mjs && node node_modules/.vite/bench-validation.mjs",
     "typecheck": "tsc --noEmit"
   },
   "license": "MIT",

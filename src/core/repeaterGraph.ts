@@ -24,6 +24,14 @@ export interface GraphSearchMetrics {
   transitions: number;
 }
 
+export interface RepeaterHopExclusion {
+  /** Indices into the A–B terrain profile, in route order. */
+  fromIndex: number;
+  toIndex: number;
+  /** Common repeater mast height rejected by the hop validation, in metres. */
+  heightM: number;
+}
+
 interface GraphSearchOptions {
   maxRepeaters?: number;
   minHopKm?: number;
@@ -31,6 +39,7 @@ interface GraphSearchOptions {
   strategy?: 'layered' | 'eager' | 'topological' | 'beam' | 'astar' | 'greedy' | 'beam-informed' | 'branch-bound';
   beamWidth?: number;
   metrics?: GraphSearchMetrics;
+  excludedHops?: readonly RepeaterHopExclusion[];
 }
 
 const comparePaths = (a: Path, b: Path) =>
@@ -63,7 +72,7 @@ export function findRepeaterPath(
   samples: TerrainSample[],
   params: LinkParams,
   { maxRepeaters = MAX_REPEATERS, minHopKm = 0.25, heightLadder = REPEATER_HEIGHT_LADDER,
-    strategy = 'layered', beamWidth = 8, metrics }: GraphSearchOptions = {},
+    strategy = 'layered', beamWidth = 8, metrics, excludedHops = [] }: GraphSearchOptions = {},
 ): RepeaterSuggestion | undefined {
   if (samples.length < 3 || maxRepeaters < 1) return;
   const end = samples.length - 1;
@@ -78,13 +87,22 @@ export function findRepeaterPath(
   if ((strategy === 'beam' || strategy === 'beam-informed') && (!Number.isInteger(beamWidth) || beamWidth < 1)) {
     throw new RangeError('beamWidth must be a positive integer');
   }
+  const edgeKey = (i: number, j: number) => i * samples.length + j;
+  const excludedByHeight = new Map<number, Set<number>>();
+  for (const { fromIndex, toIndex, heightM } of excludedHops) {
+    if (!Number.isInteger(fromIndex) || !Number.isInteger(toIndex)
+      || fromIndex < 0 || toIndex >= samples.length || fromIndex >= toIndex) continue;
+    const keys = excludedByHeight.get(heightM) ?? new Set<number>();
+    keys.add(edgeKey(fromIndex, toIndex));
+    excludedByHeight.set(heightM, keys);
+  }
   const edges = new Map<number, Edge | null>();
   const eligible = (i: number, j: number) => {
     const km = samples[j].d - samples[i].d;
     return j > i && !(i === 0 && j === end) && km > 0 && km >= spacing;
   };
   const edge = (i: number, j: number) => {
-    const key = i * samples.length + j;
+    const key = edgeKey(i, j);
     if (!edges.has(key)) {
       if (metrics) metrics.edgesEvaluated++;
       const d0 = samples[i].d;
@@ -116,6 +134,9 @@ export function findRepeaterPath(
   const viableEdge = (i: number, j: number, level: number) => {
     if (!eligible(i, j)) return;
     if (metrics) metrics.transitions++;
+    // A validation failure applies only at the tested mast height. The
+    // cached minimum height still reflects viability on the original profile.
+    if (excludedByHeight.get(ladder[level])?.has(edgeKey(i, j))) return;
     const link = edge(i, j);
     if (link && link.firstHeight <= level) return link;
   };

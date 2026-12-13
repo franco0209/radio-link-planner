@@ -70,6 +70,47 @@ it('honours the radio budget at the exact 15 dB boundary with unequal gains and 
   }
 });
 
+it('excludes a failed hop at its tested height while allowing it at another height', () => {
+  const samples = ridgeProfile(0, 2);
+  const excludedHops = [
+    { fromIndex: 0, toIndex: 1, heightM: 10 },
+    { fromIndex: 1, toIndex: 2, heightM: 45 },
+  ];
+  for (const strategy of ['layered', 'eager', 'topological', 'astar', 'branch-bound', 'beam', 'beam-informed', 'greedy'] as const) {
+    const result = findRepeaterPath(samples, DEFAULT_PARAMS, { strategy, heightLadder: ladder, excludedHops });
+    expect(result?.repeaters.map(r => [r.atKm, r.heightM])).toEqual([[1.5, 20]]);
+    expect(findRepeaterPath(samples, DEFAULT_PARAMS, {
+      strategy, heightLadder: [10, 45], excludedHops,
+    })).toBeUndefined();
+  }
+});
+
+it('selects a different route at the lowest height when its preferred hop is excluded', () => {
+  const samples = ridgeProfile(0, 4);
+  const preferred = findRepeaterPath(samples, DEFAULT_PARAMS, { heightLadder: ladder });
+  expect(preferred?.repeaters.map(r => r.atKm)).toEqual([1.5]);
+  const alternate = findRepeaterPath(samples, DEFAULT_PARAMS, {
+    heightLadder: ladder,
+    excludedHops: [{ fromIndex: 0, toIndex: 2, heightM: 10 }],
+  });
+  expect(alternate?.repeaters).toHaveLength(1);
+  expect(alternate?.repeaters[0].heightM).toBe(10);
+  expect(alternate?.repeaters[0].atKm).not.toBe(1.5);
+});
+
+it('chooses fewer repeaters even when exclusions require a taller mast', () => {
+  const samples = ridgeProfile(0, 4);
+  const excludedHops = [
+    { fromIndex: 0, toIndex: 2, heightM: 10 },
+    { fromIndex: 0, toIndex: 3, heightM: 10 },
+    { fromIndex: 1, toIndex: 4, heightM: 10 },
+  ];
+  const lowest = findRepeaterPath(samples, DEFAULT_PARAMS, { heightLadder: [10], excludedHops });
+  expect(lowest?.repeaters).toHaveLength(2);
+  const fewest = findRepeaterPath(samples, DEFAULT_PARAMS, { heightLadder: ladder, excludedHops });
+  expect(fewest?.repeaters.map(r => [r.atKm, r.heightM])).toEqual([[1.5, 20]]);
+});
+
 it('uses up to ten repeaters in route order through the planner entry point', () => {
   const samples = ridgeProfile(10, 8);
   const params = { ...DEFAULT_PARAMS, txPowerDbm: 10 };

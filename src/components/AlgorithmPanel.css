@@ -1,0 +1,100 @@
+.algorithm-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.algorithm-controls select,
+.algorithm-controls .btn {
+  min-height: 36px;
+  font-size: 13px;
+}
+
+.algorithm-progress {
+  margin-top: 10px;
+}
+
+.algorithm-progress .spinner {
+  flex: none;
+}
+
+.algorithm-results {
+  margin-top: 10px;
+}
+
+.algorithm-table-scroll {
+  overflow-x: auto;
+  margin-bottom: 8px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.algorithm-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.algorithm-table th,
+.algorithm-table td {
+  padding: 6px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.algorithm-table thead {
+  background: var(--surface-2);
+}
+
+.algorithm-table tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+.algorithm-table tr > :nth-child(n + 3) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.algorithm-table td:nth-child(n + 3) {
+  white-space: nowrap;
+}
+
+.algorithm-verdict {
+  font-weight: 600;
+}
+
+.algorithm-verdict-good {
+  color: var(--good);
+}
+
+.algorithm-verdict-marginal,
+.algorithm-limit {
+  color: var(--warn);
+}
+
+.algorithm-verdict-none {
+  color: var(--muted);
+}
+
+.algorithm-verdict-error {
+  color: var(--bad);
+}
+
+.algorithm-limit {
+  display: block;
+}
+
+@media (max-width: 360px) {
+  .algorithm-controls {
+    grid-template-columns: 1fr;
+  }
+
+  .algorithm-table th,
+  .algorithm-table td {
+    padding-inline: 4px;
+  }
+}

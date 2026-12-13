@@ -1,6 +1,5 @@
-import { suggestMultiHop } from '../core/repeaterGraph';
-import type { LinkParams, TerrainSample } from '../core/types';
+﻿import { timedSearch, type SearchRequest } from '../core/algorithms';
 
-self.onmessage = ({ data }: MessageEvent<{ samples: TerrainSample[]; params: LinkParams }>) => {
-  self.postMessage(suggestMultiHop(data.samples, data.params));
+self.onmessage = ({ data }: MessageEvent<SearchRequest>) => {
+  self.postMessage(timedSearch(data));
 };

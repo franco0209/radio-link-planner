@@ -5,7 +5,7 @@ Distances are in km, frequency in MHz, heights in metres unless stated.
 
 ## 1. Path and terrain
 
-The great-circle path between A and B is sampled every ~120 m (30 to 400 samples). Ground elevation at each sample comes from the Copernicus 90 m DEM: tiles bundled with the app for Peru, the Open-Meteo service elsewhere (see section 8). Elevations are bare-earth: **buildings and trees are not included**, so urban and forested paths need extra clearance on top of what the tool shows.
+The great-circle path between A and B is sampled every ~120 m (30 to 400 samples). Elevation comes from the bundled Copernicus 90 m tiles for Peru and the Open-Meteo service elsewhere (see section 8). [Copernicus GLO-90](https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM) is a digital surface model. Its elevations can include buildings and vegetation, but individual obstacles may be unresolved. Adding full building heights to surface elevations can double-count obstacles.
 
 ## 2. Earth curvature
 
@@ -79,7 +79,7 @@ A route has up to ten repeaters between A and B. Each hop has its own profile an
 
 **Suggestions.** The planner uses the complete set of sampled sites and filters pairs by the verdicts of the outer hops. It retains marginal outer hops until an earlier fallback exists. The bounded two-repeater method below is the research baseline.
 
-The suggestion search never calls the elevation service. Candidates lie on the A–B line, so every hop is a slice of the terrain profile already loaded, re-based so each hop starts at distance 0. That lets the same `analyzeLink` code compute earth bulge, Fresnel radius, diffraction and fade margin for each hop.
+Candidate generation on the A–B line uses slices of the loaded profile with distances rebased to zero. The planner then samples the shortlisted hops independently before displaying suggestions.
 
 1. Try **1 repeater** at every interior sample (keeping a minimum hop length). Try **2 repeaters** only if no 1-repeater option is fully viable. Two are never offered when one is enough.
 2. For each count, try repeater mast heights from a ladder (10, 15, 20, 30, 45 m) and **stop at the lowest height that works**.
@@ -108,7 +108,9 @@ Let `n` be the number of samples (at most 400), `C ≤ n` the candidate sites, `
 
 Let C include the two endpoints, n be the profile sample count, H the number of permitted heights, and K the repeater limit. Each edge costs O(n log(H + 1)) to check because the search first tests the highest mast and then finds the first viable height by binary search. Feasibility is monotone under the current clearance and link-budget model, and diffraction loss is zero for viable hops. At most O(C²) edges are tested. For each height the implementation scans at most K + 1 layers with O(C²) candidate transitions per layer. Edge results use O(C²) memory and the path records use O(K·C). These bounds cover the graph stage, with short-route enumeration measured separately.
 
-Applying a suggestion reuses the exact terrain it was scored on, so the result you see matches the card you clicked.
+**Hop validation and retries.** Coordinates are rounded to five decimal places as in a shared link. Each shortlisted hop gets a new profile with its own sample count and spacing. The planner recalculates all metrics and requires every hop to pass. It caches profiles by endpoint pair and tests each failed hop at all permitted mast heights, keeping terminal heights fixed. If no initially viable candidate survives, the graph search runs again excluding each failed combination of endpoints and height. Up to eight additional searches are allowed. The interface reports when this limit is reached. A failed terrain request triggers a warning. Blocked options are discarded and marginal options are labelled separately.
+
+The graph still screens edges on the original profile, so this procedure can miss routes that only work after resampling. The retry bound limits graph invocations, not elapsed time or elevation requests. Applying a suggestion reuses the profiles used for validation. Resampling the same elevation model tests numerical sensitivity and provides no independent field measurements.
 
 **Search off the A–B line**
 

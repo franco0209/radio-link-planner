@@ -113,7 +113,7 @@ export interface RepeaterSuggestion {
   availabilityPct: number;
   minFadeMarginDb: number;
   hopKm: number[];
-  /** Terrain of each hop, for suggestions found off the A-B line, so applying one reuses what it was scored on. */
+  /** Independent hop profiles used to validate and apply a suggestion. */
   hopTerrain?: TerrainSample[][];
 }
 

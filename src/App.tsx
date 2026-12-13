@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AlgorithmPanel } from './components/AlgorithmPanel';
+import type { AlgorithmId, ComparisonRow } from './core/algorithms';
 import { MapView } from './components/MapView';
 import { PointField } from './components/PointField';
 import { ProfileChart, type HoverPos } from './components/ProfileChart';
@@ -9,7 +11,7 @@ import { SuggestionPanel } from './components/SuggestionPanel';
 import { distanceKm } from './core/geo';
 import { mergeSuggestions, needsOffAxis, suggestOffAxis } from './core/offaxis';
 import { MAX_REPEATERS } from './core/repeaters';
-import { suggestMultiHop } from './core/repeaterGraph';
+import { compareAlgorithms, searchRepeaters } from './services/repeaterSearch';
 import { analyzeRoute, orderRepeaters } from './core/route';
 import type { LatLng, LinkParams, Repeater, RepeaterSuggestion, TerrainSample } from './core/types';
 import { LANGUAGES, useI18n, type Lang } from './i18n';
@@ -77,12 +79,15 @@ export default function App() {
   const [retry, setRetry] = useState(0);
   const [suggestions, setSuggestions] = useState<RepeaterSuggestion[] | null>(null);
   const [previewIdx, setPreviewIdx] = useState<number | null>(null);
+  const [algorithm, setAlgorithm] = useState<AlgorithmId>('auto');
+  const [comparison, setComparison] = useState<ComparisonRow[]>([]);
+  const [comparing, setComparing] = useState(false);
   const [suggesting, setSuggesting] = useState(false);
   const [searchingOff, setSearchingOff] = useState(false);
   const [offFailed, setOffFailed] = useState(false);
   const suggestToken = useRef(0);
-  const offCtrl = useRef<AbortController | null>(null);
-  const searchWorker = useRef<Worker | null>(null);
+  const searchCtrl = useRef<AbortController | null>(null);
+  const [validationNote, setValidationNote] = useState<'limited' | 'failed' | null>(null);
   /** Terrain per hop, keyed by its endpoints. Also seeded when a suggestion is applied. */
   const hopCache = useRef(new Map<string, TerrainSample[]>());
 
@@ -141,17 +146,17 @@ export default function App() {
   // Suggestions describe one specific situation, so any change invalidates them.
   useEffect(() => {
     suggestToken.current += 1;
-    searchWorker.current?.terminate();
-    searchWorker.current = null;
-    offCtrl.current?.abort();
+    searchCtrl.current?.abort();
+    setComparing(false);
+    setComparison([]);
     setSuggesting(false);
     setSuggestions(null);
     setPreviewIdx(null);
     setSearchingOff(false);
     setOffFailed(false);
+    setValidationNote(null);
     return () => {
-      searchWorker.current?.terminate();
-      offCtrl.current?.abort();
+      searchCtrl.current?.abort();
     };
   }, [routeKey, params]);
 
@@ -233,60 +238,63 @@ export default function App() {
     bump(hop + 1);
   };
 
-  /** Drop any running off-line search and ignore whatever it still returns. */
-  const cancelOffAxis = () => {
+  /** Drop any running search and ignore whatever it still returns. */
+  const cancelSearch = () => {
     suggestToken.current += 1;
-    searchWorker.current?.terminate();
-    searchWorker.current = null;
     setSuggesting(false);
-    offCtrl.current?.abort();
+    setComparing(false);
+    searchCtrl.current?.abort();
     setSearchingOff(false);
   };
 
-  const suggest = () => {
-    if (!hopSamples || !a || !b || repeaters.length > 0 || suggesting) return;
-    cancelOffAxis(); // a search from an earlier click must not merge into this one
+  const compare = async () => {
+    if (!hopSamples || comparing || suggesting || searchingOff) return;
+    cancelSearch();
+    const ctrl = new AbortController();
+    searchCtrl.current = ctrl;
+    setComparing(true);
+    setComparison([]);
+    setSuggestions(null);
+    setPreviewIdx(null);
+    try {
+      await compareAlgorithms(hopSamples[0], params, ctrl.signal, row => setComparison(rows => [...rows, row]));
+    } finally {
+      if (!ctrl.signal.aborted) setComparing(false);
+    }
+  };
+
+  const suggest = async () => {
+    if (!hopSamples || !a || !b || repeaters.length > 0 || suggesting || comparing) return;
+    cancelSearch(); // a search from an earlier click must not merge into this one
     setPreviewIdx(null);
     setOffFailed(false);
+    setValidationNote(null);
     setSuggesting(true);
     const token = suggestToken.current;
-    const showResults = (onLine: RepeaterSuggestion[]) => {
-      if (token !== suggestToken.current) return; // the scene changed meanwhile
-      searchWorker.current?.terminate();
-      searchWorker.current = null;
-      setSuggesting(false);
-      setSuggestions(onLine);
-      if (!needsOffAxis(onLine)) return;
-      const ctrl = new AbortController();
-      offCtrl.current = ctrl;
-      setSearchingOff(true);
-      suggestOffAxis(a, b, params, { elevations: fetchElevations, profile: fetchTerrainProfile }, {}, ctrl.signal)
-        .then((res) => {
-          if (token !== suggestToken.current) return;
-          setSuggestions((cur) => mergeSuggestions(cur ?? [], res.suggestions));
-        })
-        .catch((e: Error) => {
-          if (e.name !== 'AbortError' && token === suggestToken.current) setOffFailed(true);
-        })
-        .finally(() => {
-          if (token === suggestToken.current) setSearchingOff(false);
-        });
-    };
-    const runLocally = () => {
-      searchWorker.current?.terminate();
-      searchWorker.current = null;
-      setTimeout(() => {
-        if (token === suggestToken.current) showResults(suggestMultiHop(hopSamples[0], params));
-      }, 30);
-    };
+    const ctrl = new AbortController();
+    searchCtrl.current = ctrl;
+    setSuggestions(null);
+    let onLine: RepeaterSuggestion[] = [];
     try {
-      const worker = new Worker(new URL('./services/repeaterSearch.worker.ts', import.meta.url), { type: 'module' });
-      searchWorker.current = worker;
-      worker.onmessage = (event: MessageEvent<RepeaterSuggestion[]>) => showResults(event.data);
-      worker.onerror = runLocally;
-      worker.postMessage({ samples: hopSamples[0], params });
+      const result = await searchRepeaters(hopSamples[0], params, ctrl.signal, algorithm);
+      if (token !== suggestToken.current || ctrl.signal.aborted) return;
+      onLine = result.suggestions;
+      if (result.limited) setValidationNote('limited');
     } catch {
-      runLocally();
+      if (token !== suggestToken.current || ctrl.signal.aborted) return;
+      setValidationNote('failed');
+    }
+    setSuggesting(false);
+    setSuggestions(onLine);
+    if (!needsOffAxis(onLine)) return;
+    setSearchingOff(true);
+    try {
+      const res = await suggestOffAxis(a, b, params, { elevations: fetchElevations, profile: fetchTerrainProfile }, {}, ctrl.signal);
+      if (!ctrl.signal.aborted) setSuggestions(mergeSuggestions(onLine, res.suggestions));
+    } catch {
+      if (!ctrl.signal.aborted) setOffFailed(true);
+    } finally {
+      if (!ctrl.signal.aborted) setSearchingOff(false);
     }
   };
 
@@ -294,22 +302,7 @@ export default function App() {
     if (!hopSamples || !a || !b || repeaters.length > 0) return;
     const reps: Repeater[] = s.repeaters.map((r) => ({ ...round5(r), heightM: r.heightM }));
     const pts = [a, ...reps, b];
-    if (s.hopTerrain) {
-      // Found off the line: reuse the exact profiles it was scored on.
-      s.hopTerrain.forEach((samples, k) => hopCache.current.set(hopKey(pts[k], pts[k + 1]), samples));
-    } else {
-      const direct = hopSamples[0];
-      const idx = [0, ...s.repeaters.map((r) => direct.findIndex((p) => p.lat === r.lat && p.lng === r.lng)), direct.length - 1];
-      if (idx.some((i) => i < 0)) return;
-      // Reuse the exact terrain the suggestion was scored on, so what you see matches what was promised.
-      for (let k = 0; k < pts.length - 1; k++) {
-        const d0 = direct[idx[k]].d;
-        hopCache.current.set(
-          hopKey(pts[k], pts[k + 1]),
-          direct.slice(idx[k], idx[k + 1] + 1).map((p) => ({ ...p, d: p.d - d0 })),
-        );
-      }
-    }
+    s.hopTerrain?.forEach((samples, k) => hopCache.current.set(hopKey(pts[k], pts[k + 1]), samples));
     setRepeaters(reps);
     setSuggestions(null);
     setPreviewIdx(null);
@@ -385,20 +378,37 @@ export default function App() {
       </header>
 
       <aside className="sidebar" aria-label={t.app.settings}>
-        {route && <ResultPanel route={route} names={names} onApplyHeight={applyHopHeight} onSuggest={canSuggest ? suggest : undefined} suggesting={suggesting} />}
+        {route && <ResultPanel route={route} names={names} onApplyHeight={applyHopHeight} onSuggest={canSuggest && !comparing ? suggest : undefined} suggesting={suggesting} />}
 
         {suggestions && repeaters.length === 0 && (
           <SuggestionPanel
             suggestions={suggestions}
             searchingOff={searchingOff}
             offFailed={offFailed}
+            validationNote={validationNote}
             onApply={applySuggestion}
             onPreview={setPreviewIdx}
             onClose={() => {
-              cancelOffAxis();
+              cancelSearch();
               setSuggestions(null);
               setPreviewIdx(null);
             }}
+          />
+        )}
+
+        {canSuggest && (
+          <AlgorithmPanel
+            value={algorithm}
+            onChange={id => {
+              setAlgorithm(id);
+              setSuggestions(null);
+              setPreviewIdx(null);
+            }}
+            onCompare={compare}
+            onCancel={cancelSearch}
+            busy={suggesting || searchingOff || comparing}
+            comparing={comparing}
+            rows={comparison}
           />
         )}
 

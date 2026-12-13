@@ -7,12 +7,13 @@ interface SuggestionPanelProps {
   /** The slower search off the A-B line is still running. */
   searchingOff?: boolean;
   offFailed?: boolean;
+  validationNote: 'limited' | 'failed' | null;
   onApply: (s: RepeaterSuggestion) => void;
   onPreview: (index: number | null) => void;
   onClose: () => void;
 }
 
-export function SuggestionPanel({ suggestions, searchingOff, offFailed, onApply, onPreview, onClose }: SuggestionPanelProps) {
+export function SuggestionPanel({ suggestions, searchingOff, offFailed, validationNote, onApply, onPreview, onClose }: SuggestionPanelProps) {
   const { t } = useI18n();
   const partial = suggestions.length > 0 && suggestions.every((s) => s.verdict !== 'good');
 
@@ -32,6 +33,7 @@ export function SuggestionPanel({ suggestions, searchingOff, offFailed, onApply,
           <span className="spinner" aria-hidden="true" /> {t.suggest.searchingOff}
         </p>
       )}
+      {validationNote && <p className="banner" role="note">{t.suggest[validationNote]}</p>}
       {offFailed && (
         <p className="banner" role="note">
           {t.suggest.offFailed}
@@ -39,7 +41,7 @@ export function SuggestionPanel({ suggestions, searchingOff, offFailed, onApply,
       )}
 
       {suggestions.length === 0 ? (
-        !searchingOff && (
+        !searchingOff && !validationNote && !offFailed && (
           <p className="note" role="status">
             {t.suggest.none}
           </p>

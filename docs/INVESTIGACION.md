@@ -1,5 +1,7 @@
 # ¿Cuánto cuesta descartar un buen sitio para un repetidor?
 
+[Estado del proyecto y pasos para retomar el trabajo](ESTADO.md)
+
 **Propuesta de artículo de ingeniería computacional**
 
 *Selección de repetidores para radioenlaces de 5,8 GHz en los Andes peruanos mediante poda por factibilidad y verificación del perfil de cada salto*
@@ -178,6 +180,21 @@ El haz informado de ancho 16 igualó la puntuación de referencia en los 38 caso
 
 El remuestreo mantuvo viables 31 de las 38 rutas elegidas por el haz informado de ancho 16 en las tres zonas nuevas, con 12 de 15 en Cusco, 11 de 11 en Lima y 8 de 12 en Loreto. En Arequipa se mantuvieron 44 de 52. Esta sensibilidad afecta incluso al método de referencia. La viabilidad medida aquí corresponde al modelo de radio y a la discretización empleados. [Resultados de las 2 424 ejecuciones](bench-extended.csv).
 
+### Validación por salto y recuperación de rutas
+
+Ejecutar `npm run bench:validation` para reproducir los [101 casos](bench-validation.csv). Se conserva el perfil A–B original y se usa la primera ruta del grafo por capas para aislar el efecto del remuestreo. Se excluyen la búsqueda lateral y las listas de varias sugerencias de la interfaz. Cada salto se vuelve a calcular en el mismo modelo de elevación. La prueba comprueba el dictamen original de cada caso contra el CSV extendido.
+
+| Etapa | Casos viables de 101 |
+|---|---:|
+| Perfil original dividido en tramos | 90 |
+| Remuestreo por salto sin redondear | 75 |
+| Remuestreo por salto con coordenadas a cinco decimales | 76 |
+| Tras buscar alternativas con esa precisión | 89 |
+
+De los 15 casos que perdieron viabilidad inicialmente, uno cambió de dictamen solo por el redondeo. La búsqueda recuperó 13 de los 14 restantes. En seis aumentó la altura común sin aumentar el número de repetidores, en cinco cambió la ubicación con igual cantidad y altura, y en dos aumentó la cantidad. El caso 55 de Arequipa quedó marginal por despeje insuficiente de Fresnel en el primer salto. Se observaron hasta cuatro reintentos y ninguno alcanzó el límite de ocho. En 11 casos el grafo inicial no produjo una ruta viable.
+
+Se volvieron a generar los perfiles de las 89 rutas aceptadas y se comprobó la coincidencia del dictamen, margen mínimo y disponibilidad. Es una comprobación de consistencia sobre el mismo terreno digital. El filtro inicial puede descartar saltos que serían viables al remuestrear. La eficacia fuera de estos casos y la concordancia con mediciones de campo siguen pendientes.
+
 ### Experimento recomendado
 
 1. **Fijar las reglas antes de ampliar la muestra.** Separar los 64 casos exploratorios. Reservar zonas geográficas completas para la evaluación final, con costa, sierra y selva, distintas distancias y grados de relieve. No tratar orientaciones del mismo centro como observaciones independientes. Usar las teselas locales y publicar coordenadas, versión, parámetros y criterio de inclusión.
@@ -202,7 +219,7 @@ Conviene separar en el código la geometría de obstáculos, la pérdida básica
 
 ## 5. Edificios desde un archivo local
 
-Hay una corrección importante para [METHODOLOGY.md](METHODOLOGY.md). [Copernicus GLO-90](https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM) es un **modelo digital de superficie** (DSM). Puede incluir infraestructura y vegetación sin resolver edificios individuales. Sumar alturas completas al píxel puede contar dos veces el mismo obstáculo.
+[Copernicus GLO-90](https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM) es un **modelo digital de superficie** (DSM). Puede incluir infraestructura y vegetación sin resolver edificios individuales. Sumar alturas completas al píxel puede contar dos veces el mismo obstáculo.
 
 Para un ensayo urbano se puede descargar un rectángulo pequeño de Arequipa con el [cliente de Overture Maps](https://docs.overturemaps.org/getting-data/overturemaps-py/). Este ejemplo requiere uvx y conexión. El piloto anterior no usa edificios.
 
