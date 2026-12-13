@@ -8,7 +8,8 @@ import { ResultPanel } from './components/ResultPanel';
 import { SuggestionPanel } from './components/SuggestionPanel';
 import { distanceKm } from './core/geo';
 import { mergeSuggestions, needsOffAxis, suggestOffAxis } from './core/offaxis';
-import { MAX_REPEATERS, suggestRepeaters } from './core/repeaters';
+import { MAX_REPEATERS } from './core/repeaters';
+import { suggestMultiHop } from './core/repeaterGraph';
 import { analyzeRoute, orderRepeaters } from './core/route';
 import type { LatLng, LinkParams, Repeater, RepeaterSuggestion, TerrainSample } from './core/types';
 import { LANGUAGES, useI18n, type Lang } from './i18n';
@@ -81,6 +82,7 @@ export default function App() {
   const [offFailed, setOffFailed] = useState(false);
   const suggestToken = useRef(0);
   const offCtrl = useRef<AbortController | null>(null);
+  const searchWorker = useRef<Worker | null>(null);
   /** Terrain per hop, keyed by its endpoints. Also seeded when a suggestion is applied. */
   const hopCache = useRef(new Map<string, TerrainSample[]>());
 
@@ -139,11 +141,18 @@ export default function App() {
   // Suggestions describe one specific situation, so any change invalidates them.
   useEffect(() => {
     suggestToken.current += 1;
+    searchWorker.current?.terminate();
+    searchWorker.current = null;
     offCtrl.current?.abort();
+    setSuggesting(false);
     setSuggestions(null);
     setPreviewIdx(null);
     setSearchingOff(false);
     setOffFailed(false);
+    return () => {
+      searchWorker.current?.terminate();
+      offCtrl.current?.abort();
+    };
   }, [routeKey, params]);
 
   const heights = useMemo(() => [params.heightAM, ...repeaters.map((r) => r.heightM), params.heightBM], [params.heightAM, params.heightBM, repeaters]);
@@ -164,7 +173,21 @@ export default function App() {
       setPlacing(null);
       setFitKey(nowKey());
     } else if (placing === 'r' && repeaters.length < MAX_REPEATERS) {
-      setReps([...repeaters, { ...round5(p), heightM: REPEATER_DEFAULT_HEIGHT_M }]);
+      const added = { ...round5(p), heightM: REPEATER_DEFAULT_HEIGHT_M };
+      if (a && b && repeaters.length >= 2) {
+        let slot = 0;
+        let extra = Infinity;
+        for (let i = 0; i < nodes.length - 1; i++) {
+          const detour = distanceKm(nodes[i], added) + distanceKm(added, nodes[i + 1]) - distanceKm(nodes[i], nodes[i + 1]);
+          if (detour < extra) {
+            extra = detour;
+            slot = i;
+          }
+        }
+        setReps([...repeaters.slice(0, slot), added, ...repeaters.slice(slot)]);
+      } else {
+        setReps([...repeaters, added]);
+      }
       setPlacing(null);
     }
   };
@@ -213,6 +236,9 @@ export default function App() {
   /** Drop any running off-line search and ignore whatever it still returns. */
   const cancelOffAxis = () => {
     suggestToken.current += 1;
+    searchWorker.current?.terminate();
+    searchWorker.current = null;
+    setSuggesting(false);
     offCtrl.current?.abort();
     setSearchingOff(false);
   };
@@ -224,11 +250,11 @@ export default function App() {
     setOffFailed(false);
     setSuggesting(true);
     const token = suggestToken.current;
-    // The worst case (nothing works) takes a few hundred ms; let the button repaint first.
-    setTimeout(() => {
-      const onLine = suggestRepeaters(hopSamples[0], params);
-      setSuggesting(false);
+    const showResults = (onLine: RepeaterSuggestion[]) => {
       if (token !== suggestToken.current) return; // the scene changed meanwhile
+      searchWorker.current?.terminate();
+      searchWorker.current = null;
+      setSuggesting(false);
       setSuggestions(onLine);
       if (!needsOffAxis(onLine)) return;
       const ctrl = new AbortController();
@@ -245,7 +271,23 @@ export default function App() {
         .finally(() => {
           if (token === suggestToken.current) setSearchingOff(false);
         });
-    }, 30);
+    };
+    const runLocally = () => {
+      searchWorker.current?.terminate();
+      searchWorker.current = null;
+      setTimeout(() => {
+        if (token === suggestToken.current) showResults(suggestMultiHop(hopSamples[0], params));
+      }, 30);
+    };
+    try {
+      const worker = new Worker(new URL('./services/repeaterSearch.worker.ts', import.meta.url), { type: 'module' });
+      searchWorker.current = worker;
+      worker.onmessage = (event: MessageEvent<RepeaterSuggestion[]>) => showResults(event.data);
+      worker.onerror = runLocally;
+      worker.postMessage({ samples: hopSamples[0], params });
+    } catch {
+      runLocally();
+    }
   };
 
   const applySuggestion = (s: RepeaterSuggestion) => {

@@ -52,7 +52,7 @@ export function analyzeRoute(
  * which stays stable when a repeater is dragged off the A-B axis (unlike sorting by distance from A).
  */
 export function orderRepeaters<T extends LatLng>(a: LatLng, b: LatLng, reps: T[]): T[] {
-  if (reps.length < 2) return reps;
+  if (reps.length !== 2) return reps;
   const [r1, r2] = reps;
   const forward = distanceKm(a, r1) + distanceKm(r1, r2) + distanceKm(r2, b);
   const swapped = distanceKm(a, r2) + distanceKm(r2, r1) + distanceKm(r1, b);

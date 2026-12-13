@@ -64,7 +64,7 @@ export function SuggestionPanel({ suggestions, searchingOff, offFailed, onApply,
               >
                 <div className="option-head">
                   <strong>{t.suggest.option(i + 1)}</strong>
-                  <span className="muted">{s.repeaters.length === 1 ? t.suggest.one : t.suggest.two}</span>
+                  <span className="muted">{s.repeaters.length === 1 ? t.suggest.one : t.suggest.count(s.repeaters.length)}</span>
                   <span className={`pill pill-${s.verdict}`}>{s.verdict === 'good' ? t.suggest.good : t.suggest.marginal}</span>
                 </div>
                 <ul className="option-sites">

@@ -28,11 +28,12 @@ describe('url state', () => {
     expect(decodeURIComponent(encodeState({ a: A, b: B, repeaters: [], params: DEFAULT_PARAMS }))).toBe('a=-16.39890,-71.53500&b=-16.40200,-71.40100');
   });
 
-  it('caps repeaters at two and drops invalid ones', () => {
+  it('preserves route order through ten repeaters and drops invalid ones', () => {
     const hash = 'a=-16.3989,-71.535&b=-16.402,-71.401&r1=-16.4,-71.5,15&r2=999,0,10';
     expect(decodeState(hash).repeaters).toHaveLength(1);
-    const many = { a: A, b: B, repeaters: Array.from({ length: 5 }, () => ({ lat: -16.4, lng: -71.5, heightM: 10 })), params: DEFAULT_PARAMS };
-    expect(decodeState(encodeState(many)).repeaters).toHaveLength(2);
+    const repeaters = Array.from({ length: 11 }, (_, i) => ({ lat: -16.4, lng: -71.5, heightM: 10 + i }));
+    const many = { a: A, b: B, repeaters, params: DEFAULT_PARAMS };
+    expect(decodeState(encodeState(many)).repeaters).toEqual(repeaters.slice(0, 10));
   });
 
   it('ignores repeaters when a site is missing', () => {

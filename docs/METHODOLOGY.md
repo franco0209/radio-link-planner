@@ -65,7 +65,7 @@ A bisection search finds the smallest uniform height increase (up to 200 m) at w
 
 ## 8. Repeaters and multi-hop routes
 
-A route is `A → R1 → R2 → B` with at most two repeaters. Each hop gets its own terrain profile and is analysed exactly like a single link.
+A route has up to ten repeaters between A and B. Each hop has its own profile and is analysed as a single link.
 
 **Assumptions**
 
@@ -77,7 +77,7 @@ A route is `A → R1 → R2 → B` with at most two repeaters. Each hop gets its
 - The chart's horizontal axis is **distance along the path**. With repeaters off the A–B line this is longer than the straight line, and the "Total distance" metric says so.
 - With two manual repeaters, the order is the one that gives the **shorter total path**, so it does not flip when you drag a repeater off-axis.
 
-**Suggestions**
+**Suggestions.** The planner uses the complete set of sampled sites and filters pairs by the verdicts of the outer hops. It retains marginal outer hops until an earlier fallback exists. The bounded two-repeater method below is the research baseline.
 
 The suggestion search never calls the elevation service. Candidates lie on the A–B line, so every hop is a slice of the terrain profile already loaded, re-based so each hop starts at distance 0. That lets the same `analyzeLink` code compute earth bulge, Fresnel radius, diffraction and fade margin for each hop.
 
@@ -104,7 +104,9 @@ Let `n` be the number of samples (at most 400), `C ≤ n` the candidate sites, `
 - Because the search deepens by repeater count and mast height and stops at the first viable layer, the common case is far cheaper than the worst case.
 - It is **not** a metaheuristic: it is deterministic and exhaustive over the candidate set. It is optimal for one repeater, and for two when `C ≤ P`. Above that the candidate set is pruned by thinning plus local peaks, never the scoring. The test suite checks both claims against an independent brute force.
 
-The same problem can be written as a graph (sites are nodes, viable hops are edges weighted `−ln(availability)`), where "at most k repeaters" is a hop-limited shortest path. That would avoid the exponential growth in `k` and is the planned route to more than two repeaters.
+**Extending the search with a graph.** When neither short search finds a viable route, the planner searches a directed graph in profile order. It stores the best path to each site after a fixed number of hops and for a fixed common height. Extending a path multiplies its availability by the new hop's availability and takes the smaller margin. Both operations preserve the ranking for a shared suffix in exact arithmetic. The code breaks ties on the floating-point scores it computes. The first completion at a given height minimizes hop count, and taller heights need to save at least one hop. The extended search returns one viable route. If none exists, the planner can still show the short search's marginal alternatives.
+
+Let C include the two endpoints, n be the profile sample count, H the number of permitted heights, and K the repeater limit. Each edge costs O(n log(H + 1)) to check because the search first tests the highest mast and then finds the first viable height by binary search. Feasibility is monotone under the current clearance and link-budget model, and diffraction loss is zero for viable hops. At most O(C²) edges are tested. For each height the implementation scans at most K + 1 layers with O(C²) candidate transitions per layer. Edge results use O(C²) memory and the path records use O(K·C). These bounds cover the graph stage, with short-route enumeration measured separately.
 
 Applying a suggestion reuses the exact terrain it was scored on, so the result you see matches the card you clicked.
 

@@ -109,6 +109,42 @@ describe('optimality against brute force', () => {
   });
 });
 
+describe('endpoint screening', () => {
+  const ridges = path(21, 106, [{ atKm: 7, h: 300 }, { atKm: 14, h: 300 }]);
+  const full = { pairCandidates: ridges.length };
+
+  it.each([
+    [23, 'good'],
+    [10, 'marginal'],
+    [-20, undefined],
+  ] as const)('preserves the entire exhaustive result at %i dBm', (txPowerDbm, verdict) => {
+    const params = { ...DEFAULT_PARAMS, txPowerDbm };
+    const ref = suggestRepeaters(ridges, params, full);
+    expect(ref[0]?.verdict).toBe(verdict);
+    if (verdict) expect(ref[0].repeaters).toHaveLength(2);
+    expect(suggestRepeaters(ridges, params, { ...full, screenPairs: true })).toEqual(ref);
+  });
+
+  it('keeps an earlier single-site fallback when no pair is viable', () => {
+    const samples = path(20, 61, [{ atKm: 10, h: 300 }]);
+    const params = { ...DEFAULT_PARAMS, txPowerDbm: 10 };
+    const ref = suggestRepeaters(samples, params);
+    expect(ref[0].verdict).toBe('marginal');
+    expect(ref[0].repeaters).toHaveLength(1);
+    expect(suggestRepeaters(samples, params, { screenPairs: true })).toEqual(ref);
+  });
+
+  it('preserves ordered alternatives on varied terrain with custom spacing and mast heights', () => {
+    for (let k = 1; k <= 12; k++) {
+      const samples = path(14, 39).map((s, i) => ({ ...s, h: 100 + 45 * Math.sin(i * k * 0.04) }));
+      const opts = { heightLadder: [5, 18, 35], minHopKm: 1.2, maxResults: 5 };
+      const params = { ...DEFAULT_PARAMS, heightAM: 7, heightBM: 24, txPowerDbm: 10 + k };
+      expect(suggestRepeaters(samples, params, { ...opts, screenPairs: true }))
+        .toEqual(suggestRepeaters(samples, params, opts));
+    }
+  });
+});
+
 describe('suggestRepeaters', () => {
   it('puts one repeater on a single ridge and every hop comes out viable', () => {
     const direct = path(20, 167, [{ atKm: 10, h: 300 }]);

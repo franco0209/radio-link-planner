@@ -4,7 +4,7 @@ A modern, accurate point-to-point radio link planner that runs in the browser.
 Drop two sites on a map and see, in seconds, whether a wireless link will work: terrain profile, Fresnel zone, link budget and estimated availability, explained in plain language.
 
 It loads real elevation data between the two sites, checks whether the terrain and the curvature of the earth block the path, and estimates the received signal and how many hours a year the link will be up.
-When the answer is "no", it does not stop there: it tells you how much taller the masts must be, or, if that is not enough, proposes up to two repeater sites and verifies each hop on the real terrain.
+For blocked links the planner estimates how much taller the masts must be and can suggest routes with up to ten repeaters using the elevation data.
 Everything runs in your browser, nothing is installed and nothing is stored on a server: the whole scenario lives in the URL, so you can share it or print it.
 It is meant for quick, honest feasibility checks before a site survey, not as a replacement for field measurements.
 
@@ -34,7 +34,7 @@ In active development since **October 2026**: about a month of research on propa
 - **Plain-language verdict.** *Viable*, *Marginal* or *Will not work*, with the reason and the fix. Never colour alone: every state has an icon and a label.
 - **"How high do I need to build?"** Finds the smallest equal mast-height increase that reaches 60 % Fresnel clearance, applied with one click.
 - **Link budget.** EIRP, free-space loss, diffraction loss from the worst obstruction, received level, fade margin and yearly availability (Vigants-Barnett).
-- **Repeaters, never the first option.** Add up to 2 repeaters by hand at any time (click the map, drag them anywhere, set each mast height). If a link is blocked, a **Suggest repeaters** button appears below the "raise the masts" fix. It searches the A–B line using the terrain already loaded (no extra elevation requests) and, if that is not enough, looks for one repeater in a corridor beside the line with a small number of extra requests, and ranks options by fewest repeaters, then lowest mast, then end-to-end availability. Each hop gets its own verdict and colour, and the route reports the weakest hop and the end-to-end availability.
+- **Repeaters.** Place up to ten repeaters manually or use **Suggest repeaters** on a blocked link. The planner searches candidate sites on the A–B profile in a background worker. It also looks for one repeater in a corridor when the line search finds no viable single-repeater route. Each hop has its own verdict, and the route reports the weakest hop and estimated end-to-end availability.
 - **Linked chart and map.** Hover (or use the arrow keys on) the profile and the exact spot lights up on the map.
 - **Shareable.** The whole scenario lives in the URL. Copy the link, bookmark it, or print a one-page PDF report.
 - **Three languages.** English, Español and Português, detected from the browser and switchable from the header. Text in the core is never hard-coded: results are structured and phrased by the UI.
@@ -42,7 +42,7 @@ In active development since **October 2026**: about a month of research on propa
 
 ## How the repeater search works
 
-This is the part that sets the project apart: a blocked link gets a **verified repeater plan**, not a guess.
+The planner checks each hop against the sampled elevation profile. It tries one or two repeaters first, using all eligible sites and skipping pairs when their outer hops rule them out. If those searches find no viable route, a graph search can return one route with up to ten repeaters in line. The original bounded search described below remains available as a research baseline.
 
 Evaluating one candidate is closed-form physics (terrain, earth bulge, Fresnel, diffraction, link budget). Only *where to put the repeaters* is combinatorial, and that space is small and discrete, so the search is **deterministic and exhaustive over a discretised candidate set**, organised as iterative deepening with memoisation.
 
@@ -102,7 +102,7 @@ Measured on a desktop: about **20 ms** for the real Arequipa → Chiguata exampl
 
 **Off the line (heuristic).** If the line search finds no single viable repeater, a second stage looks for one repeater beside the line. Each site off the line needs new terrain from the elevation service, which rate-limits, so the goal is to fetch as little as possible: (1) allow only sites with `|AR| + |RB| ≤ 1.15 · |AB|` and at most 20 % of `|AB|` off the line; (2) fetch a 20 × 9 grid over that corridor (2 requests); (3) pre-score every node on terrain interpolated from the grid, with no network; (4) fetch real terrain for the best 5 sites, one at a time, and stop once 3 are confirmed viable. That is roughly 10 to 25 requests instead of hundreds. Details in [docs/METHODOLOGY.md](docs/METHODOLOGY.md#8-repeaters-and-multi-hop-routes).
 
-**A graph view, for later.** Treat candidate sites as nodes and a viable hop as an edge weighted `−ln(availability)`. Then "at most k repeaters" is a hop-limited shortest path, `O(k · E)` once the `O(C² · n)` edges are computed. That removes the exponential growth and is how the tool can go past 2 repeaters. See [docs/METHODOLOGY.md](docs/METHODOLOGY.md#8-repeaters-and-multi-hop-routes).
+**Graph search.** Candidate sites form a directed graph in A–B order. Dynamic programming visits one layer per hop and ranks viable paths by repeater count, then common mast height, estimated availability and weakest-hop margin. Each edge caches its first viable height on the mast ladder. Run `npm run bench:graph` for the reproducible evaluation. See [methodology](docs/METHODOLOGY.md#8-repeaters-and-multi-hop-routes).
 
 ## How it computes
 
@@ -155,7 +155,8 @@ React 19, TypeScript, Vite, Leaflet, Vitest. The chart is hand-written SVG, so t
 - [x] Repeaters (up to 2): manual placement and suggestions along the A–B line
 - [x] Repeater search off the A–B line (one repeater, corridor heuristic)
 - [ ] Two repeaters off the A–B line
-- [ ] More than 2 repeaters and per-repeater equipment
+- [x] Up to ten repeaters on the A–B line
+- [ ] Per-repeater equipment
 - [ ] Equipment library with real radio datasheets
 - [ ] Rain fading for licensed bands (ITU-R P.838 / P.530)
 - [ ] Obstruction heights from building and tree layers

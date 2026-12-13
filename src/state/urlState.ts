@@ -68,6 +68,8 @@ export function decodeState(hash: string): PlannerState {
   const a = parsePoint(q.get('a'));
   const b = parsePoint(q.get('b'));
   // Repeaters make no sense without both ends.
-  const repeaters = a && b ? [parseRepeater(q.get('r1')), parseRepeater(q.get('r2'))].filter((r): r is Repeater => r !== null) : [];
+  const repeaters = a && b
+    ? Array.from({ length: MAX_REPEATERS }, (_, i) => parseRepeater(q.get(`r${i + 1}`))).filter((r): r is Repeater => r !== null)
+    : [];
   return { a, b, repeaters, params };
 }

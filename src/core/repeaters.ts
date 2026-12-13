@@ -4,7 +4,7 @@ import type { LinkParams, RepeaterSuggestion, TerrainSample, Verdict } from './t
 
 /** Repeater mast heights tried in order, m. The search stops at the lowest one that works. */
 export const REPEATER_HEIGHT_LADDER = [10, 15, 20, 30, 45];
-export const MAX_REPEATERS = 2;
+export const MAX_REPEATERS = 10;
 
 export interface SuggestOptions {
   heightLadder?: number[];
@@ -13,6 +13,8 @@ export interface SuggestOptions {
   maxResults?: number;
   /** Cap on thinned candidates when searching pairs (local peaks are always kept). */
   pairCandidates?: number;
+  /** Skip pairs whose outer hops cannot improve the result. Independent of candidate thinning. */
+  screenPairs?: boolean;
 }
 
 interface HopEval {
@@ -67,6 +69,14 @@ export function suggestRepeaters(direct: TerrainSample[], params: LinkParams, op
 
   const memo = new Map<string, HopEval>();
   const hop = (i: number, j: number, hi: number, hj: number): HopEval => {
+    // In the screened search each middle hop is visited once per height.
+    // Leave its samples and result eligible for collection after evaluation.
+    if (opts.screenPairs && i !== 0 && j !== n - 1) {
+      const d0 = direct[i].d;
+      const samples = direct.slice(i, j + 1).map(p => ({ ...p, d: p.d - d0 }));
+      const result = analyzeLink(samples, hopParams(params, hi, hj), { heightSearch: false });
+      return { verdict: result.verdict, availabilityPct: result.availabilityPct, fadeDb: result.fadeMarginDb, km: result.distanceKm };
+    }
     const key = `${i}|${j}|${hi}|${hj}`;
     let r = memo.get(key);
     if (!r) {
@@ -111,15 +121,23 @@ export function suggestRepeaters(direct: TerrainSample[], params: LinkParams, op
     return [...keep].sort((a, b) => a - b);
   })();
 
-  const search = (count: 1 | 2, h: number): Solution[] => {
+  const search = (count: 1 | 2, h: number, needMarginal: boolean): Solution[] => {
     const out: Solution[] = [];
     if (count === 1) {
       for (const c of cands) out.push(evaluate([c], h));
     } else {
-      for (let x = 0; x < pairCands.length; x++) {
-        for (let y = x + 1; y < pairCands.length; y++) {
-          if (direct[pairCands[y]].d - direct[pairCands[x]].d < minHop) continue;
-          out.push(evaluate([pairCands[x], pairCands[y]], h));
+      // All outer hops are cached from the single-site search. A marginal outer
+      // hop is useful only until we have a fallback in an earlier priority layer.
+      const eligible = (r: HopEval) => r.verdict === 'good' || (needMarginal && r.verdict === 'marginal');
+      const left = opts.screenPairs ? pairCands.filter(i => eligible(hop(0, i, params.heightAM, h))) : pairCands;
+      const right = opts.screenPairs ? pairCands.filter(j => eligible(hop(j, n - 1, h, params.heightBM))) : pairCands;
+      let start = 0;
+      for (const i of left) {
+        while (start < right.length && right[start] <= i) start++;
+        for (let y = start; y < right.length; y++) {
+          const j = right[y];
+          if (direct[j].d - direct[i].d < minHop) continue;
+          out.push(evaluate([i, j], h));
         }
       }
     }
@@ -156,7 +174,7 @@ export function suggestRepeaters(direct: TerrainSample[], params: LinkParams, op
   let fallback: Solution[] | null = null;
   for (const count of [1, 2] as const) {
     for (const h of ladder) {
-      const sols = search(count, h);
+      const sols = search(count, h, fallback === null);
       const good = sols.filter((s) => s.verdict === 'good');
       if (good.length) return diverse(good).map(toSuggestion);
       if (!fallback) {
