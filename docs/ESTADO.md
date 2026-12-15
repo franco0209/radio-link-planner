@@ -25,3 +25,9 @@ Definir y probar objetivos alternativos de optimización. Conservar como referen
 ## Avance multiobjetivo
 
 La búsqueda multiobjetivo y su banco experimental están documentados en [PARETO.md](PARETO.md).
+
+## Reoptimización en la web
+
+La ruta actual se recalcula cuando cambian las entradas. Tras 400 ms con entradas estables se buscan mejoras bajo el objetivo activo. Se puede conservar ubicaciones, fijar alturas, previsualizar un candidato en mapa y perfil, aplicarlo o deshacerlo. Si el terreno local cubre el trayecto, la frontera de sitios sobre A–B se calcula en un worker con perfiles efectivos por salto. Cuando esa búsqueda no está disponible, se muestra el alcance acotado del método alternativo.
+
+En el navegador se verificaron el cambio de 5,8 a 2,4 GHz en el caso de Arequipa, la aplicación y el deshacer en escritorio y móvil, la reducción de 180 a 40 m de mástil, y la vuelta al enlace directo al cambiar de URL en la misma pestaña.

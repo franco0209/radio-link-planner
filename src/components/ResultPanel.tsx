@@ -35,18 +35,19 @@ interface ResultPanelProps {
   /** Node names in route order: A, R1, R2, B. */
   names: string[];
   /** Raise the two masts of one hop by `extra` metres. */
-  onApplyHeight: (hop: number, extra: number) => void;
-  /** Present only when repeaters are a sensible next step (the link is blocked and none are set yet). */
+  onApplyHeight?: (hop: number, extra: number) => void;
+  /** Opens the search for a new or existing design. */
   onSuggest?: () => void;
   /** True while the suggestion search runs. */
   suggesting?: boolean;
+  reoptimizing?: boolean;
 }
 
 const fadeTone = (db: number): Metric['tone'] => (db >= HEALTHY_FADE_MARGIN_DB ? 'ok' : db > 0 ? 'warn' : 'bad');
 const clearTone = (pct: number): Metric['tone'] => (pct >= 60 ? 'ok' : pct >= 0 ? 'warn' : 'bad');
 const availTone = (pct: number): Metric['tone'] => (pct >= 99.9 ? 'ok' : pct >= 99 ? 'warn' : 'bad');
 
-export function ResultPanel({ route, names, onApplyHeight, onSuggest, suggesting }: ResultPanelProps) {
+export function ResultPanel({ route, names, onApplyHeight, onSuggest, suggesting, reoptimizing }: ResultPanelProps) {
   const { t } = useI18n();
   const multi = route.hops.length > 1;
   const weak = route.hops[route.weakestHop];
@@ -102,7 +103,7 @@ export function ResultPanel({ route, names, onApplyHeight, onSuggest, suggesting
         </div>
       </div>
 
-      {canRaise && (
+      {canRaise && onApplyHeight && (
         <button type="button" className="btn btn-primary btn-block" onClick={() => onApplyHeight(route.weakestHop, weak.extraHeightNeededM)}>
           {multi ? t.route.raiseHop(weakName, weak.extraHeightNeededM) : t.result.raise(weak.extraHeightNeededM)}
         </button>
@@ -110,7 +111,7 @@ export function ResultPanel({ route, names, onApplyHeight, onSuggest, suggesting
 
       {onSuggest && (
         <button type="button" className="btn btn-block" onClick={onSuggest} disabled={suggesting} title={t.suggest.hint}>
-          {suggesting ? t.suggest.searching : t.suggest.button}
+          {suggesting ? t.suggest.searching : reoptimizing ? t.suggest.reoptimize : t.suggest.button}
         </button>
       )}
 

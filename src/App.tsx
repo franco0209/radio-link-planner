@@ -9,9 +9,10 @@ import { RepeaterForm } from './components/RepeaterForm';
 import { ResultPanel } from './components/ResultPanel';
 import { SuggestionPanel } from './components/SuggestionPanel';
 import { distanceKm } from './core/geo';
-import { mergeSuggestions, needsOffAxis, suggestOffAxis } from './core/offaxis';
+import { needsOffAxis, suggestOffAxis } from './core/offaxis';
 import { MAX_REPEATERS } from './core/repeaters';
-import { compareAlgorithms, searchRepeaters } from './services/repeaterSearch';
+import { compareAlgorithms, searchFrontier, searchRepeaters } from './services/repeaterSearch';
+import { compareScores, dominatesScore, OBJECTIVES, optimizeFixedSites, routeScore, type Objective } from './core/routeObjectives';
 import { analyzeRoute, orderRepeaters } from './core/route';
 import type { LatLng, LinkParams, Repeater, RepeaterSuggestion, TerrainSample } from './core/types';
 import { LANGUAGES, useI18n, type Lang } from './i18n';
@@ -78,6 +79,12 @@ export default function App() {
   const [copied, setCopied] = useState(false);
   const [retry, setRetry] = useState(0);
   const [suggestions, setSuggestions] = useState<RepeaterSuggestion[] | null>(null);
+  const [suggestionKey, setSuggestionKey] = useState('');
+  const [objective, setObjective] = useState<Objective>('count');
+  const [keepSites, setKeepSites] = useState(false);
+  const [lockedHeights, setLockedHeights] = useState<boolean[]>([]);
+  const [limitedScope, setLimitedScope] = useState(false);
+  const [undo, setUndo] = useState<{ endpoints: string; repeaters: Repeater[]; locks: boolean[] } | null>(null);
   const [previewIdx, setPreviewIdx] = useState<number | null>(null);
   const [algorithm, setAlgorithm] = useState<AlgorithmId>('auto');
   const [comparison, setComparison] = useState<ComparisonRow[]>([]);
@@ -85,7 +92,6 @@ export default function App() {
   const [suggesting, setSuggesting] = useState(false);
   const [searchingOff, setSearchingOff] = useState(false);
   const [offFailed, setOffFailed] = useState(false);
-  const suggestToken = useRef(0);
   const searchCtrl = useRef<AbortController | null>(null);
   const [validationNote, setValidationNote] = useState<'limited' | 'failed' | null>(null);
   /** Terrain per hop, keyed by its endpoints. Also seeded when a suggestion is applied. */
@@ -106,9 +112,35 @@ export default function App() {
     window.history.replaceState(null, '', hash ? `#${hash}` : window.location.pathname + window.location.search);
   }, [a, b, repeaters, params]);
 
+  useEffect(() => {
+    const restore = () => {
+      const saved = decodeState(window.location.hash);
+      searchCtrl.current?.abort();
+      lastAutomatic.current = JSON.stringify([encodeState(saved), false, [], algorithm]);
+      setA(saved.a);
+      setB(saved.b);
+      setRepeaters(saved.repeaters);
+      setParams(saved.params);
+      setKeepSites(false);
+      setLockedHeights([]);
+      setUndo(null);
+      setHover(null);
+      setPlacing(saved.a ? (saved.b ? null : 'b') : 'a');
+      setFitKey(nowKey());
+    };
+    window.addEventListener('hashchange', restore);
+    return () => window.removeEventListener('hashchange', restore);
+  }, [algorithm]);
+
   const nodes = useMemo(() => (a && b ? [a, ...repeaters, b] : []), [a, b, repeaters]);
   /** Changes only when a position changes, not when a mast height does (no refetch for that). */
   const routeKey = nodes.map(fmtPoint).join('>');
+  const designKey = encodeState({ a, b, repeaters, params });
+  const endpointKey = a && b ? hopKey(a, b) : '';
+  const evaluationKey = JSON.stringify([designKey, keepSites, lockedHeights, algorithm]);
+  const lastAutomatic = useRef(evaluationKey);
+  const latestEvaluation = useRef(evaluationKey);
+  latestEvaluation.current = evaluationKey;
   const latestNodes = useRef(nodes);
   latestNodes.current = nodes;
 
@@ -132,9 +164,9 @@ export default function App() {
     };
     const timer = setTimeout(() => {
       Promise.all(hopPairs.map(load))
-        .then((hops) => setTerrain({ status: 'ready', hops, key: routeKey }))
+        .then((hops) => { if (!ctrl.signal.aborted) setTerrain({ status: 'ready', hops, key: routeKey }); })
         .catch((e: Error) => {
-          if (e.name !== 'AbortError') setTerrain({ status: 'error', error: e });
+          if (!ctrl.signal.aborted && e.name !== 'AbortError') setTerrain({ status: 'error', error: e });
         });
     }, 350);
     return () => {
@@ -145,7 +177,6 @@ export default function App() {
 
   // Suggestions describe one specific situation, so any change invalidates them.
   useEffect(() => {
-    suggestToken.current += 1;
     searchCtrl.current?.abort();
     setComparing(false);
     setComparison([]);
@@ -158,7 +189,7 @@ export default function App() {
     return () => {
       searchCtrl.current?.abort();
     };
-  }, [routeKey, params]);
+  }, [evaluationKey, retry]);
 
   const heights = useMemo(() => [params.heightAM, ...repeaters.map((r) => r.heightM), params.heightBM], [params.heightAM, params.heightBM, repeaters]);
   const hopSamples = terrain.status === 'ready' && terrain.key === routeKey && terrain.hops.length === repeaters.length + 1 ? terrain.hops : null;
@@ -166,7 +197,10 @@ export default function App() {
   const names = useMemo(() => ['A', ...repeaters.map((_, i) => `R${i + 1}`), 'B'], [repeaters]);
 
   const patchParams = useCallback((patch: Partial<LinkParams>) => setParams((p) => ({ ...p, ...patch })), []);
-  const setReps = (list: Repeater[]) => (a && b ? setRepeaters(orderRepeaters(a, b, list).slice(0, MAX_REPEATERS)) : setRepeaters([]));
+  const setReps = (list: Repeater[]) => {
+    setLockedHeights([]);
+    setRepeaters(a && b ? orderRepeaters(a, b, list).slice(0, MAX_REPEATERS) : []);
+  };
 
   const handleMapClick = (p: LatLng) => {
     if (placing === 'a') {
@@ -207,6 +241,7 @@ export default function App() {
   const clearPoint = (which: 'a' | 'b') => {
     (which === 'a' ? setA : setB)(null);
     setRepeaters([]);
+    setLockedHeights([]);
   };
 
   const swap = () => {
@@ -214,6 +249,7 @@ export default function App() {
     setA(b);
     setB(a);
     setRepeaters([...repeaters].reverse());
+    setLockedHeights(repeaters.map((_, i) => !!lockedHeights[repeaters.length - 1 - i]));
     setParams((p) => ({
       ...p,
       heightAM: p.heightBM,
@@ -225,6 +261,18 @@ export default function App() {
     }));
     setHover(null);
   };
+
+  const canRaiseHop = useMemo(() => {
+    if (!route || !hopSamples) return false;
+    const index = route.weakestHop;
+    const weak = route.hops[index];
+    if (!weak.extraHeightReachable || weak.extraHeightNeededM <= 0) return false;
+    const raised = [...heights];
+    raised[index] += weak.extraHeightNeededM;
+    raised[index + 1] += weak.extraHeightNeededM;
+    if (raised.some(h => h > 300) || lockedHeights[index - 1] || lockedHeights[index]) return false;
+    return analyzeRoute(hopSamples, params, raised, { heightSearch: false }).verdict === 'good';
+  }, [route, hopSamples, heights, params, lockedHeights]);
 
   /** Raise the two masts of one hop. Node k of the route is A (0), a repeater, or B (last). */
   const applyHopHeight = (hop: number, extra: number) => {
@@ -240,73 +288,151 @@ export default function App() {
 
   /** Drop any running search and ignore whatever it still returns. */
   const cancelSearch = () => {
-    suggestToken.current += 1;
+    lastAutomatic.current = evaluationKey;
     setSuggesting(false);
     setComparing(false);
     searchCtrl.current?.abort();
     setSearchingOff(false);
   };
 
+  const realTerrain = terrain.status === 'ready' && !terrain.flat;
+  const canSuggest = !!route && !!a && !!b && realTerrain && distanceKm(a, b) >= MIN_SUGGEST_KM;
+  const loadDirect = async (from: LatLng, to: LatLng, signal: AbortSignal) => {
+    const key = hopKey(from, to);
+    const cached = hopCache.current.get(key);
+    if (cached) return cached;
+    const samples = await fetchTerrainProfile(from, to, signal);
+    signal.throwIfAborted();
+    hopCache.current.set(key, samples);
+    return samples;
+  };
+
   const compare = async () => {
-    if (!hopSamples || comparing || suggesting || searchingOff) return;
+    if (!canSuggest || !a || !b || comparing || suggesting || searchingOff) return;
     cancelSearch();
+    lastAutomatic.current = evaluationKey;
     const ctrl = new AbortController();
     searchCtrl.current = ctrl;
+    const current = () => !ctrl.signal.aborted && latestEvaluation.current === evaluationKey;
     setComparing(true);
     setComparison([]);
     setSuggestions(null);
     setPreviewIdx(null);
+    setValidationNote(null);
     try {
-      await compareAlgorithms(hopSamples[0], params, ctrl.signal, row => setComparison(rows => [...rows, row]));
+      const samples = await loadDirect(a, b, ctrl.signal);
+      await compareAlgorithms(samples, params, ctrl.signal, row => {
+        if (current()) setComparison(rows => [...rows, row]);
+      });
+    } catch {
+      if (current()) setValidationNote('failed');
     } finally {
-      if (!ctrl.signal.aborted) setComparing(false);
+      if (current()) setComparing(false);
     }
   };
 
   const suggest = async () => {
-    if (!hopSamples || !a || !b || repeaters.length > 0 || suggesting || comparing) return;
-    cancelSearch(); // a search from an earlier click must not merge into this one
+    if (!canSuggest || !hopSamples || !a || !b) return;
+    cancelSearch();
+    lastAutomatic.current = evaluationKey;
     setPreviewIdx(null);
     setOffFailed(false);
     setValidationNote(null);
+    setLimitedScope(false);
     setSuggesting(true);
-    const token = suggestToken.current;
+    setSuggestionKey(evaluationKey);
+    setSuggestions(null);
     const ctrl = new AbortController();
     searchCtrl.current = ctrl;
-    setSuggestions(null);
-    let onLine: RepeaterSuggestion[] = [];
+    const current = () => !ctrl.signal.aborted && latestEvaluation.current === evaluationKey;
+    const candidates = optimizeFixedSites(repeaters, hopSamples, params, lockedHeights);
     try {
-      const result = await searchRepeaters(hopSamples[0], params, ctrl.signal, algorithm);
-      if (token !== suggestToken.current || ctrl.signal.aborted) return;
-      onLine = result.suggestions;
-      if (result.limited) setValidationNote('limited');
+      if (!keepSites && !lockedHeights.some(Boolean)) {
+        const direct = await loadDirect(a, b, ctrl.signal);
+        const checked = analyzeRoute([direct], params, [params.heightAM, params.heightBM], { heightSearch: false });
+        if (checked.verdict === 'good') candidates.push({
+          repeaters: [], verdict: 'good', availabilityPct: checked.availabilityPct,
+          minFadeMarginDb: checked.minFadeMarginDb, hopKm: [checked.totalKm], hopTerrain: [direct],
+        });
+        const frontier = await searchFrontier(direct, params, ctrl.signal);
+        if (!current()) return;
+        if (frontier) candidates.push(...frontier);
+        else {
+          setLimitedScope(true);
+          const result = await searchRepeaters(direct, params, ctrl.signal, algorithm);
+          if (!current()) return;
+          candidates.push(...result.suggestions);
+          if (result.limited) setValidationNote('limited');
+        }
+        setSuggestions([...candidates]);
+        if (!candidates.some(s => s.repeaters.length === 0) && needsOffAxis(candidates)) {
+          setSearchingOff(true);
+          try {
+            const lateral = await suggestOffAxis(a, b, params, { elevations: fetchElevations, profile: fetchTerrainProfile }, {}, ctrl.signal);
+            if (current()) candidates.push(...lateral.suggestions);
+          } catch {
+            if (current()) setOffFailed(true);
+          }
+        }
+      }
     } catch {
-      if (token !== suggestToken.current || ctrl.signal.aborted) return;
-      setValidationNote('failed');
-    }
-    setSuggesting(false);
-    setSuggestions(onLine);
-    if (!needsOffAxis(onLine)) return;
-    setSearchingOff(true);
-    try {
-      const res = await suggestOffAxis(a, b, params, { elevations: fetchElevations, profile: fetchTerrainProfile }, {}, ctrl.signal);
-      if (!ctrl.signal.aborted) setSuggestions(mergeSuggestions(onLine, res.suggestions));
-    } catch {
-      if (!ctrl.signal.aborted) setOffFailed(true);
+      if (current()) setValidationNote('failed');
     } finally {
-      if (!ctrl.signal.aborted) setSearchingOff(false);
+      if (current()) {
+        setSuggesting(false);
+        setSearchingOff(false);
+        setSuggestions([...candidates]);
+      }
     }
   };
 
-  const applySuggestion = (s: RepeaterSuggestion) => {
-    if (!hopSamples || !a || !b || repeaters.length > 0) return;
-    const reps: Repeater[] = s.repeaters.map((r) => ({ ...round5(r), heightM: r.heightM }));
-    const pts = [a, ...reps, b];
-    s.hopTerrain?.forEach((samples, k) => hopCache.current.set(hopKey(pts[k], pts[k + 1]), samples));
+  const latestSuggest = useRef(suggest);
+  latestSuggest.current = suggest;
+  useEffect(() => {
+    if (!canSuggest || lastAutomatic.current === evaluationKey) return;
+    const timer = setTimeout(() => void latestSuggest.current(), 400);
+    return () => clearTimeout(timer);
+  }, [canSuggest, evaluationKey]);
+
+  const ranked = useMemo(() => {
+    if (!suggestions || !route || suggestionKey !== evaluationKey) return null;
+    const compare = (x: RepeaterSuggestion, y: RepeaterSuggestion) =>
+      Number(y.verdict === 'good') - Number(x.verdict === 'good')
+      || compareScores(routeScore(x.repeaters, x.minFadeMarginDb), routeScore(y.repeaters, y.minFadeMarginDb), objective);
+    const score = routeScore(repeaters, route.minFadeMarginDb);
+    const unique = new Map<string, RepeaterSuggestion>();
+    for (const candidate of [...suggestions].sort(compare)) {
+      const candidateScore = routeScore(candidate.repeaters, candidate.minFadeMarginDb);
+      if (route.verdict === 'good' && (candidate.verdict !== 'good' || (objective === 'pareto'
+        ? dominatesScore(score, candidateScore) || compareScores(score, candidateScore, 'count') === 0
+        : compareScores(candidateScore, score, objective) >= 0))) continue;
+      const key = candidate.repeaters.map(r => `${fmtPoint(r)},${r.heightM}`).join('>');
+      if (!unique.has(key)) unique.set(key, candidate);
+    }
+    const all = [...unique.values()];
+    const viable = all.filter(r => r.verdict === 'good');
+    if (objective !== 'pareto' || !viable.length) return all.slice(0, 12);
+    return viable.filter(r => !viable.some(q =>
+      dominatesScore(routeScore(q.repeaters, q.minFadeMarginDb), routeScore(r.repeaters, r.minFadeMarginDb))));
+  }, [suggestions, suggestionKey, evaluationKey, route, repeaters, objective]);
+
+  const replaceDesign = (reps: Repeater[], locks: boolean[]) => {
+    cancelSearch();
+    lastAutomatic.current = JSON.stringify([encodeState({ a, b, repeaters: reps, params }), keepSites, locks, algorithm]);
+    setLockedHeights(locks);
     setRepeaters(reps);
     setSuggestions(null);
     setPreviewIdx(null);
     setFitKey(nowKey());
+  };
+
+  const applySuggestion = (s: RepeaterSuggestion) => {
+    if (!a || !b || latestEvaluation.current !== evaluationKey || !ranked?.includes(s) || s.verdict !== 'good') return;
+    const reps = s.repeaters.map(r => ({ ...round5(r), heightM: r.heightM }));
+    const pts = [a, ...reps, b];
+    s.hopTerrain?.forEach((samples, k) => hopCache.current.set(hopKey(pts[k], pts[k + 1]), samples));
+    setUndo({ endpoints: endpointKey, repeaters, locks: lockedHeights });
+    replaceDesign(reps, keepSites || lockedHeights.some(Boolean) ? lockedHeights : []);
   };
 
   const flatFallback = () => {
@@ -334,8 +460,10 @@ export default function App() {
   };
 
   const hoverPoint = hopSamples && hover && hopSamples[hover.hop]?.[hover.i] ? hopSamples[hover.hop][hover.i] : null;
-  const canSuggest = !!route && route.verdict === 'blocked' && repeaters.length === 0 && route.hops[0].distanceKm >= MIN_SUGGEST_KM;
-  const preview = suggestions && previewIdx !== null ? suggestions[previewIdx]?.repeaters ?? null : null;
+  const candidate = ranked && previewIdx !== null ? ranked[previewIdx] : undefined;
+  const preview = candidate?.repeaters ?? null;
+  const previewRoute = useMemo(() => candidate?.hopTerrain ? analyzeRoute(candidate.hopTerrain, params,
+    [params.heightAM, ...candidate.repeaters.map(r => r.heightM), params.heightBM]) : null, [candidate, params]);
 
   return (
     <div className="app">
@@ -378,17 +506,51 @@ export default function App() {
       </header>
 
       <aside className="sidebar" aria-label={t.app.settings}>
-        {route && <ResultPanel route={route} names={names} onApplyHeight={applyHopHeight} onSuggest={canSuggest && !comparing ? suggest : undefined} suggesting={suggesting} />}
+        {route && <ResultPanel route={route} names={names} onApplyHeight={canRaiseHop ? applyHopHeight : undefined} reoptimizing={repeaters.length > 0 || route.verdict !== 'blocked'} onSuggest={canSuggest && !comparing ? suggest : undefined} suggesting={suggesting} />}
 
-        {suggestions && repeaters.length === 0 && (
+        {canSuggest && (
+          <section className="card reoptimization">
+            <label className="reoptimization-objective">{t.suggest.objective} <select value={objective} onChange={e => {
+              setObjective(e.target.value as Objective);
+              setPreviewIdx(null);
+            }}>
+              {OBJECTIVES.map(id => <option key={id} value={id}>{t.suggest.objectives[id]}</option>)}
+            </select></label>
+            {repeaters.length > 0 && (
+              <div className="reoptimization-locks">
+                <label><input type="checkbox" checked={keepSites}
+                  onChange={e => setKeepSites(e.target.checked)} /> {t.suggest.keepSites}</label>
+                {repeaters.map((_, i) => (
+                  <label key={i}><input type="checkbox" checked={!!lockedHeights[i]} onChange={e => {
+                    const next = repeaters.map((__, k) => k === i ? e.target.checked : !!lockedHeights[k]);
+                    setLockedHeights(next);
+                  }} /> {t.suggest.lockHeight(i + 1)} </label>
+                ))}
+              </div>
+            )}
+            {undo?.endpoints === endpointKey && (
+              <button type="button" className="btn btn-small" onClick={() => {
+                replaceDesign(undo.repeaters, undo.locks);
+                setUndo(null);
+              }}>{t.suggest.undo}</button>
+            )}
+            {validationNote === 'failed' && !ranked && <p role="status">{t.suggest.failed}</p>}
+          </section>
+        )}
+
+        {ranked && (
           <SuggestionPanel
-            suggestions={suggestions}
+            suggestions={ranked}
+            limitedScope={limitedScope}
+            reoptimizing={repeaters.length > 0 || route?.verdict !== 'blocked'}
+            current={route ? { repeaters, margin: route.minFadeMarginDb, availability: route.availabilityPct } : undefined}
             searchingOff={searchingOff}
             offFailed={offFailed}
             validationNote={validationNote}
             onApply={applySuggestion}
             onPreview={setPreviewIdx}
             onClose={() => {
+              lastAutomatic.current = evaluationKey;
               cancelSearch();
               setSuggestions(null);
               setPreviewIdx(null);
@@ -476,7 +638,7 @@ export default function App() {
             placing={placing === 'r'}
             onAdd={() => setPlacing(placing === 'r' ? null : 'r')}
             onHeight={(i, h) => setRepeaters((rs) => rs.map((r, k) => (k === i ? { ...r, heightM: h } : r)))}
-            onRemove={(i) => setRepeaters((rs) => rs.filter((_, k) => k !== i))}
+            onRemove={(i) => { setRepeaters(rs => rs.filter((_, k) => k !== i)); setLockedHeights(ls => ls.filter((_, k) => k !== i)); }}
           />
         </section>
 
@@ -498,11 +660,22 @@ export default function App() {
           dark={theme === 'dark'}
           onMapClick={handleMapClick}
           onDrag={(which, p) => setPoint(which, p)}
-          onRepeaterDrag={(i, p) => setReps(repeaters.map((r, k) => (k === i ? { ...r, ...round5(p) } : r)))}
+          onRepeaterDrag={(i, p) => {
+            if (!a || !b) return;
+            const moved = repeaters.map((r, k) => k === i ? { ...r, ...round5(p) } : r);
+            const ordered = orderRepeaters(a, b, moved);
+            setLockedHeights(ordered.map(r => !!lockedHeights[moved.indexOf(r)]));
+            setRepeaters(ordered);
+          }}
         />
         <section className="profile card" aria-label={t.app.profileLabel}>
           {route && hopSamples ? (
-            <ProfileChart route={route} hopSamples={hopSamples} names={names} heights={heights} hover={hover} onHover={setHover} />
+            previewRoute && candidate?.hopTerrain ? (
+              <ProfileChart route={previewRoute} hopSamples={candidate.hopTerrain}
+                names={['A', ...candidate.repeaters.map((_, i) => `R${i + 1}`), 'B']}
+                heights={[params.heightAM, ...candidate.repeaters.map(r => r.heightM), params.heightBM]}
+                hover={null} onHover={() => {}} />
+            ) : <ProfileChart route={route} hopSamples={hopSamples} names={names} heights={heights} hover={hover} onHover={setHover} />
           ) : (
             <div className="profile-empty">
               <p>{a && b ? t.app.profileWaiting : t.app.profileSetSites}</p>

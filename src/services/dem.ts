@@ -90,3 +90,11 @@ export async function localElevations(points: LatLng[]): Promise<number[] | null
     return null;
   }
 }
+
+/** Load the DEM tiles for a corridor before evaluating edges in a worker. */
+export async function loadLocalTiles(points: LatLng[]) {
+  const available = await loadIndex();
+  const ids = [...new Set(points.map(point => tileOf(point).id))];
+  if (ids.some(id => !available.has(id))) return null;
+  return new Map(await Promise.all(ids.map(async id => [id, await loadTile(id)] as const)));
+}

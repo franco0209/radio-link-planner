@@ -69,6 +69,7 @@ export function MapView({
   const markers = useRef<{ a?: L.Marker; b?: L.Marker }>({});
   const repMarkers = useRef<L.Marker[]>([]);
   const ghosts = useRef<L.Marker[]>([]);
+  const previewLine = useRef<L.Polyline | null>(null);
   const lines = useRef<L.Polyline[]>([]);
   const hoverDot = useRef<L.CircleMarker | null>(null);
   const handlers = useRef({ onMapClick, onDrag, onRepeaterDrag });
@@ -164,10 +165,15 @@ export function MapView({
     const m = map.current;
     if (!m) return;
     ghosts.current.forEach((g) => g.remove());
+    previewLine.current?.remove();
+    previewLine.current = preview && a && b ? L.polyline(
+      [a, ...preview, b].map(p => [p.lat, p.lng] as [number, number]),
+      { color: '#2873cc', weight: 3, dashArray: '5 7', interactive: false },
+    ).addTo(m) : null;
     ghosts.current = (preview ?? []).map((p, i) =>
       L.marker([p.lat, p.lng], { icon: pin(`R${i + 1}`, 'pin-r pin-ghost'), interactive: false, keyboard: false, zIndexOffset: -100 }).addTo(m),
     );
-  }, [preview]);
+  }, [preview, a, b]);
 
   // Keep pin and zoom tooltips in the current language (runs after the markers exist).
   useEffect(() => {

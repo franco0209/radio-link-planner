@@ -1,5 +1,6 @@
 import { formatAvailability } from '../core/rf';
-import type { RepeaterSuggestion } from '../core/types';
+import { routeScore } from '../core/routeObjectives';
+import type { Repeater, RepeaterSuggestion } from '../core/types';
 import { useI18n } from '../i18n';
 
 interface SuggestionPanelProps {
@@ -7,13 +8,16 @@ interface SuggestionPanelProps {
   /** The slower search off the A-B line is still running. */
   searchingOff?: boolean;
   offFailed?: boolean;
+  limitedScope?: boolean;
+  reoptimizing?: boolean;
+  current?: { repeaters: Repeater[]; margin: number; availability: number };
   validationNote: 'limited' | 'failed' | null;
   onApply: (s: RepeaterSuggestion) => void;
   onPreview: (index: number | null) => void;
   onClose: () => void;
 }
 
-export function SuggestionPanel({ suggestions, searchingOff, offFailed, validationNote, onApply, onPreview, onClose }: SuggestionPanelProps) {
+export function SuggestionPanel({ suggestions, searchingOff, offFailed, limitedScope, reoptimizing, current, validationNote, onApply, onPreview, onClose }: SuggestionPanelProps) {
   const { t } = useI18n();
   const partial = suggestions.length > 0 && suggestions.every((s) => s.verdict !== 'good');
 
@@ -33,6 +37,7 @@ export function SuggestionPanel({ suggestions, searchingOff, offFailed, validati
           <span className="spinner" aria-hidden="true" /> {t.suggest.searchingOff}
         </p>
       )}
+      {limitedScope && <p className="note" role="status">{t.suggest.scope}</p>}
       {validationNote && <p className="banner" role="note">{t.suggest[validationNote]}</p>}
       {offFailed && (
         <p className="banner" role="note">
@@ -43,7 +48,7 @@ export function SuggestionPanel({ suggestions, searchingOff, offFailed, validati
       {suggestions.length === 0 ? (
         !searchingOff && !validationNote && !offFailed && (
           <p className="note" role="status">
-            {t.suggest.none}
+            {reoptimizing ? t.suggest.noImprovement : t.suggest.none}
           </p>
         )
       ) : (
@@ -82,7 +87,20 @@ export function SuggestionPanel({ suggestions, searchingOff, offFailed, validati
                   ))}
                 </ul>
                 <p className="muted">{t.suggest.stats(formatAvailability(s.availabilityPct), s.minFadeMarginDb.toFixed(0))}</p>
-                <button type="button" className="btn btn-small btn-block" onClick={() => onApply(s)}>
+                {current && reoptimizing && (() => {
+                  const before = routeScore(current.repeaters, current.margin);
+                  const after = routeScore(s.repeaters, s.minFadeMarginDb);
+                  const signed = (value: number, places = 0) => new Intl.NumberFormat(undefined, {
+                    maximumFractionDigits: places, signDisplay: 'exceptZero',
+                  }).format(value);
+                  return <p className="note">{t.suggest.difference} · {signed(after.count - before.count)} × R ·
+                    {' '}{signed(after.height - before.height)} m max · {signed(after.meters - before.meters)} m ·
+                    {' '}{signed(after.margin - before.margin, 2)} dB · {signed(s.availabilityPct - current.availability, 8)} pp</p>;
+                })()}
+                <button type="button" className="btn btn-small" onClick={() => onPreview(i)}>
+                  {t.suggest.preview}
+                </button>
+                <button type="button" className="btn btn-small" disabled={s.verdict !== 'good'} onClick={() => onApply(s)}>
                   {t.suggest.apply}
                 </button>
               </li>

@@ -84,3 +84,34 @@ export async function compareAlgorithms(
     if (!signal.aborted) onRow(row);
   }
 }
+
+/** Return null when the local DEM or workers cannot cover an exact search. */
+export async function searchFrontier(samples: TerrainSample[], params: LinkParams, signal: AbortSignal) {
+  signal.throwIfAborted();
+  let worker: Worker | undefined;
+  try {
+    const active = new Worker(new URL('./repeaterFrontier.worker.ts', import.meta.url), { type: 'module' });
+    worker = active;
+    return await new Promise<import('../core/types').RepeaterSuggestion[] | null>((resolve, reject) => {
+      const cancel = () => finish(null);
+      function finish(result: import('../core/types').RepeaterSuggestion[] | null) {
+        signal.removeEventListener('abort', cancel);
+        if (signal.aborted) reject(signal.reason);
+        else resolve(result);
+      }
+      signal.addEventListener('abort', cancel, { once: true });
+      active.onmessage = event => finish(event.data);
+      active.onerror = active.onmessageerror = () => finish(null);
+      try {
+        active.postMessage({ samples, params });
+      } catch {
+        finish(null);
+      }
+    });
+  } catch {
+    signal.throwIfAborted();
+    return null;
+  } finally {
+    worker?.terminate();
+  }
+}
