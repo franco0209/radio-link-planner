@@ -7,10 +7,10 @@ import { clearTerrainTileCache, terrain } from './arequipa-terrain';
 import { holdoutBenchmarkCases } from './bench-repeater-cases';
 
 const groups = new Map<string, ReturnType<typeof holdoutBenchmarkCases>>();
-// One blocked 8 km link per zone. Keep the candidate count comparable.
+// One blocked link per zone and nominal distance.
 for (const item of holdoutBenchmarkCases()) {
-  if (item.id.split('_').at(-2) !== '8') continue;
-  const group = item.block.split('_').slice(0, 2).join('_');
+  const km = item.id.split('_').at(-2);
+  const group = item.block.split('_').slice(0, 2).join('_') + '_' + km;
   const cases = groups.get(group) ?? [];
   cases.push(item);
   groups.set(group, cases);

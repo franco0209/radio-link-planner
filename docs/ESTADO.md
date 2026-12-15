@@ -28,6 +28,12 @@ La búsqueda multiobjetivo y su banco experimental están documentados en [PARET
 
 ## Reoptimización en la web
 
-La ruta actual se recalcula cuando cambian las entradas. Tras 400 ms con entradas estables se buscan mejoras bajo el objetivo activo. Se puede conservar ubicaciones, fijar alturas, previsualizar un candidato en mapa y perfil, aplicarlo o deshacerlo. Si el terreno local cubre el trayecto, la frontera de sitios sobre A–B se calcula en un worker con perfiles efectivos por salto. Cuando esa búsqueda no está disponible, se muestra el alcance acotado del método alternativo.
+La ruta actual se recalcula cuando cambian las entradas. Tras 400 ms con entradas estables se buscan mejoras bajo el objetivo activo. Cambiar el objetivo reordena los candidatos disponibles o reactiva las sugerencias después de aplicar un diseño. Cambiar la frecuencia invalida los resultados anteriores.
+
+«Conservar ubicaciones» permite ajustar únicamente alturas y se desactiva al quitar el último repetidor. Fijar un repetidor individual conserva su posición y altura. El programa busca alternativas en cada tramo entre puntos fijos y verifica la ruta completa, con un máximo de diez repetidores. Se puede previsualizar un candidato en mapa y perfil, aplicarlo o deshacerlo.
+
+El modo automático calcula la frontera de Pareto con perfiles efectivos por salto si hay cobertura del terreno local. Si falla ese cálculo, se indica el alcance acotado de la búsqueda alternativa. La exploración lateral solo se ejecuta en automático y sin sitios fijos. Elegir un algoritmo explícito permite buscar sobre la línea de cada tramo incluso con cobertura local.
+
+Con el servidor de desarrollo activo, Python, Playwright y Chromium instalados, ejecutar `python scripts/check-reoptimization.py`. La prueba verifica a 1360 y 390 píxeles los controles, los algoritmos, la conservación de un repetidor y la recuperación de un enlace de 14 km en La Libertad al pasar de 5,8 a 11 GHz.
 
 En el navegador se verificaron el cambio de 5,8 a 2,4 GHz en el caso de Arequipa, la aplicación y el deshacer en escritorio y móvil, la reducción de 180 a 40 m de mástil, y la vuelta al enlace directo al cambiar de URL en la misma pestaña.

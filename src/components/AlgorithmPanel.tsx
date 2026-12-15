@@ -5,6 +5,7 @@ import './AlgorithmPanel.css';
 
 interface AlgorithmPanelProps {
   value: AlgorithmId;
+  fixedSites?: boolean;
   onChange: (id: AlgorithmId) => void;
   onCompare: () => void;
   onCancel: () => void;
@@ -13,7 +14,7 @@ interface AlgorithmPanelProps {
   rows: ComparisonRow[];
 }
 
-export function AlgorithmPanel({ value, onChange, onCompare, onCancel, busy, comparing, rows }: AlgorithmPanelProps) {
+export function AlgorithmPanel({ value, fixedSites, onChange, onCompare, onCancel, busy, comparing, rows }: AlgorithmPanelProps) {
   const { t, lang } = useI18n();
   const id = useId();
   const a = t.algorithms;
@@ -30,7 +31,7 @@ export function AlgorithmPanel({ value, onChange, onCompare, onCancel, busy, com
             id={`${id}-select`}
             value={value}
             onChange={event => onChange(event.currentTarget.value as AlgorithmId)}
-            disabled={busy || comparing}
+            disabled={fixedSites || busy || comparing}
           >
             {ALGORITHMS.map(algorithm => <option key={algorithm} value={algorithm}>{a.names[algorithm]}</option>)}
           </select>
@@ -45,7 +46,7 @@ export function AlgorithmPanel({ value, onChange, onCompare, onCancel, busy, com
           {comparing ? a.cancel : a.compare}
         </button>
       </div>
-      <p id={`${id}-scope`} className="hint">{a.scope}</p>
+      <p id={`${id}-scope`} className="hint">{fixedSites ? t.suggest.keepSites : a.scope}</p>
 
       <div role="status" className={comparing ? 'status hint algorithm-progress' : 'sr-only'}>
         {comparing && <span className="spinner" aria-hidden="true" />}

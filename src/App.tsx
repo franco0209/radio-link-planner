@@ -11,7 +11,8 @@ import { SuggestionPanel } from './components/SuggestionPanel';
 import { distanceKm } from './core/geo';
 import { needsOffAxis, suggestOffAxis } from './core/offaxis';
 import { MAX_REPEATERS } from './core/repeaters';
-import { compareAlgorithms, searchFrontier, searchRepeaters } from './services/repeaterSearch';
+import { compareAlgorithms } from './services/repeaterSearch';
+import { searchSegment, searchWithAnchors } from './services/designSearch';
 import { compareScores, dominatesScore, OBJECTIVES, optimizeFixedSites, routeScore, type Objective } from './core/routeObjectives';
 import { analyzeRoute, orderRepeaters } from './core/route';
 import type { LatLng, LinkParams, Repeater, RepeaterSuggestion, TerrainSample } from './core/types';
@@ -96,6 +97,12 @@ export default function App() {
   const [validationNote, setValidationNote] = useState<'limited' | 'failed' | null>(null);
   /** Terrain per hop, keyed by its endpoints. Also seeded when a suggestion is applied. */
   const hopCache = useRef(new Map<string, TerrainSample[]>());
+  // Reusing the last complete search avoids rebuilding the A–B graph when
+  // only the installed design or the ordering of the suggestions changes.
+  const segmentCache = useRef<{
+    key: string;
+    result: Awaited<ReturnType<typeof searchSegment>>;
+  } | null>(null);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -139,6 +146,7 @@ export default function App() {
   const endpointKey = a && b ? hopKey(a, b) : '';
   const evaluationKey = JSON.stringify([designKey, keepSites, lockedHeights, algorithm]);
   const lastAutomatic = useRef(evaluationKey);
+  const previousKey = useRef(evaluationKey);
   const latestEvaluation = useRef(evaluationKey);
   latestEvaluation.current = evaluationKey;
   const latestNodes = useRef(nodes);
@@ -175,6 +183,14 @@ export default function App() {
     };
   }, [routeKey, retry]);
 
+  // Returning to a previous design must restart a search cancelled by an intervening edit.
+  useEffect(() => {
+    if (previousKey.current !== evaluationKey && lastAutomatic.current === previousKey.current) {
+      lastAutomatic.current = '';
+    }
+    previousKey.current = evaluationKey;
+  }, [evaluationKey]);
+
   // Suggestions describe one specific situation, so any change invalidates them.
   useEffect(() => {
     searchCtrl.current?.abort();
@@ -198,8 +214,9 @@ export default function App() {
 
   const patchParams = useCallback((patch: Partial<LinkParams>) => setParams((p) => ({ ...p, ...patch })), []);
   const setReps = (list: Repeater[]) => {
-    setLockedHeights([]);
-    setRepeaters(a && b ? orderRepeaters(a, b, list).slice(0, MAX_REPEATERS) : []);
+    const ordered = a && b ? orderRepeaters(a, b, list).slice(0, MAX_REPEATERS) : [];
+    setLockedHeights(ordered.map(r => !!lockedHeights[repeaters.indexOf(r)]));
+    setRepeaters(ordered);
   };
 
   const handleMapClick = (p: LatLng) => {
@@ -241,6 +258,7 @@ export default function App() {
   const clearPoint = (which: 'a' | 'b') => {
     (which === 'a' ? setA : setB)(null);
     setRepeaters([]);
+    setKeepSites(false);
     setLockedHeights([]);
   };
 
@@ -301,6 +319,7 @@ export default function App() {
     const key = hopKey(from, to);
     const cached = hopCache.current.get(key);
     if (cached) return cached;
+    signal.throwIfAborted();
     const samples = await fetchTerrainProfile(from, to, signal);
     signal.throwIfAborted();
     hopCache.current.set(key, samples);
@@ -345,27 +364,26 @@ export default function App() {
     const ctrl = new AbortController();
     searchCtrl.current = ctrl;
     const current = () => !ctrl.signal.aborted && latestEvaluation.current === evaluationKey;
-    const candidates = optimizeFixedSites(repeaters, hopSamples, params, lockedHeights);
+    const candidates: RepeaterSuggestion[] = [];
     try {
-      if (!keepSites && !lockedHeights.some(Boolean)) {
-        const direct = await loadDirect(a, b, ctrl.signal);
-        const checked = analyzeRoute([direct], params, [params.heightAM, params.heightBM], { heightSearch: false });
-        if (checked.verdict === 'good') candidates.push({
-          repeaters: [], verdict: 'good', availabilityPct: checked.availabilityPct,
-          minFadeMarginDb: checked.minFadeMarginDb, hopKm: [checked.totalKm], hopTerrain: [direct],
-        });
-        const frontier = await searchFrontier(direct, params, ctrl.signal);
-        if (!current()) return;
-        if (frontier) candidates.push(...frontier);
-        else {
-          setLimitedScope(true);
-          const result = await searchRepeaters(direct, params, ctrl.signal, algorithm);
+      candidates.push(...optimizeFixedSites(repeaters, hopSamples, params, lockedHeights));
+      if (!keepSites || !repeaters.length) {
+        const anchors = repeaters.filter((_, i) => lockedHeights[i]);
+        const key = JSON.stringify([endpointKey, params, anchors, algorithm]);
+        let result = segmentCache.current?.key === key ? segmentCache.current.result : null;
+        if (!result) {
+          result = anchors.length
+            ? await searchWithAnchors(a, b, anchors, params, algorithm, loadDirect, ctrl.signal)
+            : await searchSegment(await loadDirect(a, b, ctrl.signal), params, algorithm, ctrl.signal);
           if (!current()) return;
-          candidates.push(...result.suggestions);
-          if (result.limited) setValidationNote('limited');
+          if (algorithm === 'auto' && !result.fallback && !result.limited) segmentCache.current = { key, result };
         }
+        candidates.push(...result.candidates);
+        setLimitedScope(result.fallback);
+        if (result.limited) setValidationNote('limited');
+        if (anchors.length) return;
         setSuggestions([...candidates]);
-        if (!candidates.some(s => s.repeaters.length === 0) && needsOffAxis(candidates)) {
+        if (algorithm === 'auto' && !candidates.some(s => s.repeaters.length === 0) && needsOffAxis(candidates)) {
           setSearchingOff(true);
           try {
             const lateral = await suggestOffAxis(a, b, params, { elevations: fetchElevations, profile: fetchTerrainProfile }, {}, ctrl.signal);
@@ -390,9 +408,11 @@ export default function App() {
   latestSuggest.current = suggest;
   useEffect(() => {
     if (!canSuggest || lastAutomatic.current === evaluationKey) return;
-    const timer = setTimeout(() => void latestSuggest.current(), 400);
+    const timer = setTimeout(() => {
+      if (lastAutomatic.current !== evaluationKey) void latestSuggest.current();
+    }, 400);
     return () => clearTimeout(timer);
-  }, [canSuggest, evaluationKey]);
+  }, [canSuggest, evaluationKey, objective]);
 
   const ranked = useMemo(() => {
     if (!suggestions || !route || suggestionKey !== evaluationKey) return null;
@@ -418,7 +438,8 @@ export default function App() {
 
   const replaceDesign = (reps: Repeater[], locks: boolean[]) => {
     cancelSearch();
-    lastAutomatic.current = JSON.stringify([encodeState({ a, b, repeaters: reps, params }), keepSites, locks, algorithm]);
+    lastAutomatic.current = JSON.stringify([encodeState({ a, b, repeaters: reps, params }), keepSites && reps.length > 0, locks, algorithm]);
+    if (!reps.length) setKeepSites(false);
     setLockedHeights(locks);
     setRepeaters(reps);
     setSuggestions(null);
@@ -432,7 +453,8 @@ export default function App() {
     const pts = [a, ...reps, b];
     s.hopTerrain?.forEach((samples, k) => hopCache.current.set(hopKey(pts[k], pts[k + 1]), samples));
     setUndo({ endpoints: endpointKey, repeaters, locks: lockedHeights });
-    replaceDesign(reps, keepSites || lockedHeights.some(Boolean) ? lockedHeights : []);
+    const anchors = repeaters.filter((_, i) => lockedHeights[i]);
+    replaceDesign(reps, reps.map(r => anchors.some(site => fmtPoint(site) === fmtPoint(r) && site.heightM === r.heightM)));
   };
 
   const flatFallback = () => {
@@ -511,6 +533,10 @@ export default function App() {
         {canSuggest && (
           <section className="card reoptimization">
             <label className="reoptimization-objective">{t.suggest.objective} <select value={objective} onChange={e => {
+              if ((!ranked || validationNote === 'failed') && !suggesting) {
+                if (comparing) cancelSearch();
+                lastAutomatic.current = '';
+              }
               setObjective(e.target.value as Objective);
               setPreviewIdx(null);
             }}>
@@ -561,6 +587,7 @@ export default function App() {
         {canSuggest && (
           <AlgorithmPanel
             value={algorithm}
+            fixedSites={keepSites}
             onChange={id => {
               setAlgorithm(id);
               setSuggestions(null);
@@ -638,7 +665,11 @@ export default function App() {
             placing={placing === 'r'}
             onAdd={() => setPlacing(placing === 'r' ? null : 'r')}
             onHeight={(i, h) => setRepeaters((rs) => rs.map((r, k) => (k === i ? { ...r, heightM: h } : r)))}
-            onRemove={(i) => { setRepeaters(rs => rs.filter((_, k) => k !== i)); setLockedHeights(ls => ls.filter((_, k) => k !== i)); }}
+            onRemove={i => {
+              if (repeaters.length === 1) setKeepSites(false);
+              setRepeaters(rs => rs.filter((_, k) => k !== i));
+              setLockedHeights(ls => ls.filter((_, k) => k !== i));
+            }}
           />
         </section>
 

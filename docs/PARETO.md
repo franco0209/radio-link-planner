@@ -119,3 +119,20 @@ Medición aislada en Windows con Node 26.13.0 e Intel Xeon E5-2630 v3. Se eligi�
 | Integrada, caché fría | 78,5 ms | 101,9 ms |
 
 Los tiempos corresponden a la búsqueda en esta submuestra de 8 km. [Mediciones por caso y ronda](bench-pareto-timing.csv)
+
+## Tiempo de cálculo por distancia
+
+Se eligió el caso central en el orden de generación de los enlaces directos bloqueados de cada zona y distancia nominal. Las nueve zonas y cuatro distancias aportan 36 enlaces. Tras un calentamiento se registraron diez rondas por configuración, con orden rotado, para un total de 1440 mediciones.
+
+Cada celda muestra en milisegundos la mediana de las nueve medianas y la mediana de los nueve percentiles 95, separados por una barra. El percentil por enlace se calculó con interpolación lineal inclusiva sobre diez rondas.
+
+| km | Posterior caliente | Posterior fría | Integrada caliente | Integrada fría |
+|---:|---:|---:|---:|---:|
+| 8 | 17,2 / 22,0 | 30,0 / 41,5 | 62,7 / 84,1 | 81,9 / 106,9 |
+| 14 | 74,1 / 85,4 | 98,6 / 112,8 | 289,5 / 340,0 | 303,8 / 348,4 |
+| 20 | 189,0 / 230,9 | 189,0 / 274,7 | 808,5 / 868,4 | 799,8 / 938,1 |
+| 26 | 392,8 / 443,0 | 398,0 / 457,9 | 1596,5 / 1849,1 | 1660,3 / 1832,8 |
+
+El tiempo incluye la carga local del perfil, la búsqueda y, cuando hay candidato, la comprobación final del diseño con menos metros de mástil. La variante integrada también remuestrea durante la búsqueda. Quedan fuera la red y la interfaz. Las pruebas de desarrollo compartieron el equipo durante parte de esta ejecución. Los resultados son exploratorios y conviene repetirlos con carga controlada antes de publicar cifras de rendimiento.
+
+Para reproducir la serie, ejecutar `npm run bench:pareto-timing -- node_modules/.vite/timing-all.csv`. [Mediciones de las cuatro distancias](bench-pareto-timing-extended.csv)
