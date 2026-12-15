@@ -14,7 +14,9 @@
     "bench:algorithms": "rolldown scripts/bench-repeater-algorithms.ts -p node -f esm -o node_modules/.vite/bench-repeater-algorithms.mjs && node node_modules/.vite/bench-repeater-algorithms.mjs",
     "bench:validation": "rolldown scripts/bench-validation.ts -p node -f esm -o node_modules/.vite/bench-validation.mjs && node node_modules/.vite/bench-validation.mjs",
     "typecheck": "tsc --noEmit",
-    "bench:pareto": "rolldown scripts/bench-pareto.ts -p node -f esm -o node_modules/.vite/bench-pareto.mjs && node node_modules/.vite/bench-pareto.mjs"
+    "bench:pareto": "rolldown scripts/bench-pareto.ts -p node -f esm -o node_modules/.vite/bench-pareto.mjs && node node_modules/.vite/bench-pareto.mjs",
+    "bench:frequencies": "rolldown scripts/bench-frequencies.ts -p node -f esm -o node_modules/.vite/bench-frequencies.mjs && node node_modules/.vite/bench-frequencies.mjs",
+    "bench:pareto-timing": "rolldown scripts/bench-pareto-timing.ts -p node -f esm -o node_modules/.vite/bench-pareto-timing.mjs && node node_modules/.vite/bench-pareto-timing.mjs"
   },
   "license": "MIT",
   "dependencies": {

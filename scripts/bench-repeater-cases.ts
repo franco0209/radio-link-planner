@@ -34,7 +34,7 @@ export function repeaterBenchmarkCases(extended: boolean) {
 }
 
 /** Fixed geographic blocks for evaluation, away from the four exploratory zones. */
-export function holdoutBenchmarkCases() {
+export function holdoutBenchmarkCases(onlyBlocked = true) {
   const anchors = [
     ['costa', 'Piura', -5.35, -80.35], ['costa', 'Lambayeque', -6.61, -79.64],
     ['costa', 'LaLibertad', -7.70, -79.05], ['sierra', 'Cajamarca', -7.17, -78.46],
@@ -55,7 +55,7 @@ export function holdoutBenchmarkCases() {
             lng: lng + (bearing === 90 ? sign * km / (2 * 111.195 * Math.cos(lat * Math.PI / 180)) : 0),
           });
           const samples = terrain(endpoint(-1), endpoint(1));
-          if (analyzeLink(samples, DEFAULT_PARAMS, { heightSearch: false }).verdict === 'blocked') {
+          if (!onlyBlocked || analyzeLink(samples, DEFAULT_PARAMS, { heightSearch: false }).verdict === 'blocked') {
             cases.push({ id: [block, dy, dx, km, bearing].join('_'), block, samples });
           }
         }

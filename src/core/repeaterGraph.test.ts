@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { DEFAULT_PARAMS } from './analysis';
-import { findRepeaterFrontier, findRepeaterPath, suggestMultiHop } from './repeaterGraph';
+import { findMinimumMastPath, findRepeaterFrontier, findRepeaterPath, suggestMultiHop } from './repeaterGraph';
 import { analyzeRoute } from './route';
 import type { TerrainSample } from './types';
 
@@ -159,4 +159,19 @@ it('returns the effective repeater coordinates, elevation and hop lengths', () =
   })[0];
   expect(route.repeaters).toMatchObject([{ lat: 0.00001, elevationM: 101, atKm: 1.5 }]);
   expect(route.hopKm).toEqual([1.51, 1.51]);
+});
+
+
+it('finds the same minimum-metre representative without enumerating the frontier', () => {
+  const samples = ridgeProfile(2, 5);
+  for (const freqMHz of [2437, 5800, 11000]) {
+    const params = { ...DEFAULT_PARAMS, freqMHz };
+    for (const heightLadder of [[0, 10, 20, 45], [10, 15, 30, 45]]) {
+      const options = { heightLadder, maxRepeaters: 5 };
+      const metres = (r: ReturnType<typeof findRepeaterFrontier>[number]) => r.repeaters.length * r.repeaters[0].heightM;
+      const expected = findRepeaterFrontier(samples, params, options).sort((a, b) =>
+        metres(a) - metres(b) || a.repeaters.length - b.repeaters.length || b.minFadeMarginDb - a.minFadeMarginDb)[0];
+      expect(findMinimumMastPath(samples, params, options)).toEqual(expected);
+    }
+  }
 });

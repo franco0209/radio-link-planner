@@ -8,6 +8,10 @@ import { sampleCountFor } from '../src/services/elevation';
 
 const tiles = new Map<string, Int16Array>();
 
+export function clearTerrainTileCache() {
+  tiles.clear();
+}
+
 function elevation(point: LatLng) {
   const { id, lat0, lng0 } = tileOf(point);
   let tile = tiles.get(id);

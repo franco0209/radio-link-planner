@@ -84,7 +84,14 @@ export function findRepeaterPath(
 
 /** One representative per non-dominated (count, common height, weakest margin). */
 export function findRepeaterFrontier(samples: TerrainSample[], params: LinkParams, options?: FrontierOptions) {
-  return searchGraph(samples, params, options, true);
+  return searchGraph(samples, params, options, 'frontier');
+}
+
+/** Minimum total mast metres with common height, then count and weakest margin. */
+export function findMinimumMastPath(
+  samples: TerrainSample[], params: LinkParams, options?: FrontierOptions,
+): RepeaterSuggestion | undefined {
+  return searchGraph(samples, params, options, 'meters')[0];
 }
 
 function searchGraph(
@@ -92,7 +99,7 @@ function searchGraph(
   params: LinkParams,
   { maxRepeaters = MAX_REPEATERS, minHopKm = 0.25, heightLadder = REPEATER_HEIGHT_LADDER,
     strategy = 'layered', beamWidth = 8, metrics, excludedHops = [], hopProfile }: GraphSearchOptions & FrontierOptions = {},
-  frontier = false,
+  mode: 'default' | 'frontier' | 'meters' = 'default',
 ): RepeaterSuggestion[] {
   if (samples.length < 3 || maxRepeaters < 1) return [];
   const end = samples.length - 1;
@@ -330,14 +337,18 @@ function searchGraph(
   };
 
   let limit = Math.min(Math.floor(maxRepeaters), sites.length - 2) + 1;
-  if (frontier) {
+  if (mode !== 'default') {
     const routes: RepeaterSuggestion[] = [];
+    let bestMetres = Infinity;
     for (const [level, height] of ladder.entries()) {
+      if (height > bestMetres) break;
       let previous = [start];
       for (let hops = 1; hops <= limit && previous.length; hops++) {
+        if (mode === 'meters' && (hops - 1) * height > bestMetres) break;
+        const finalLayer = hops === limit || (mode === 'meters' && hops * height > bestMetres);
         const next = new Map<number, Path>();
         for (const path of previous) {
-          for (const j of hops === limit ? [end] : sites) {
+          for (const j of finalLayer ? [end] : sites) {
             const candidate = extend(path, j, level);
             const incumbent = next.get(j);
             // Appending the same suffix preserves the ordering by bottleneck
@@ -346,10 +357,23 @@ function searchGraph(
           }
         }
         const goal = next.get(end);
-        if (goal) routes.push(suggestion(goal, height));
+        if (goal) {
+          routes.push(suggestion(goal, height));
+          if (mode === 'meters') {
+            bestMetres = (hops - 1) * height;
+            // At fixed positive height, more repeaters increase metres. At zero
+            // height they lose the count tiebreaker.
+            break;
+          }
+        }
         next.delete(end);
         previous = [...next.values()];
       }
+    }
+    if (mode === 'meters') {
+      const total = (r: RepeaterSuggestion) => r.repeaters.length * r.repeaters[0].heightM;
+      return routes.sort((a, b) => total(a) - total(b) || a.repeaters.length - b.repeaters.length
+        || b.minFadeMarginDb - a.minFadeMarginDb);
     }
     return routes.filter(route => !routes.some(other =>
       other !== route && other.repeaters.length <= route.repeaters.length

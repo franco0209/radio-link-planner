@@ -65,3 +65,57 @@ La ejecución admite particiones, por ejemplo `npm.cmd run bench:pareto -- --hol
 La búsqueda de repetidores punto a punto en zonas montañosas ya se estudió con modelos digitales de elevación. La selección multiobjetivo de repetidores también tiene antecedentes en redes de sensores y en topologías de retransmisión. La contribución que se evalúa aquí es la comparación pareada entre la política actual y la frontera exacta para un trayecto discreto, con el remuestreo por salto incorporado al propio grafo y un conjunto geográfico reproducible. [Encontrar repetidores para enlaces punto a punto con NLOS, SBrT 2018](https://biblioteca.sbrt.org.br/rails/active_storage/blobs/eyJfcmFpbHMiOnsibWVzc2FnZSI6IkJBaHBBZ1FIIiwiZXhwIjpudWxsLCJwdXIiOiJibG9iX2lkIn19--f784e96f3ccc088b8ded8745c6ad4fc0d9d816ab/SBrT_2018_paper_6.pdf?disposition=attachment) · [Optimización multiobjetivo en redes de sensores](https://pubmed.ncbi.nlm.nih.gov/30736434/) · [Topologías de microondas con optimización de alturas](https://link.springer.com/article/10.1186/s41601-021-00189-9).
 
 La suma de alturas es una medida geométrica de infraestructura. Presupuestar una instalación además requiere emplazamiento, permisos, acceso, energía y costos unitarios. Las predicciones provienen del DSM y del modelo de propagación. Contrastar la precisión física requiere medir potencia recibida en campo. Quedan por evaluar otras frecuencias, resolución del terreno y búsqueda lateral.
+
+## Ablación en las nueve zonas reservadas
+
+Se replicaron las cuatro variantes del piloto en 1.141 enlaces. Las filas comparables con el benchmark geográfico anterior coincidieron en coordenadas, sitios, viabilidad, metros y margen. La referencia con reintentos mantuvo 1.042 rutas viables.
+
+| Variante | Rutas viables |
+|---|---:|
+| Remuestreo posterior, menos repetidores | 797 |
+| Remuestreo posterior, menos metros | 785 |
+| Remuestreo integrado, menos repetidores | 1.047 |
+| Remuestreo integrado, menos metros | 1.047 |
+
+En los 734 enlaces viables con las cuatro variantes, cambiar a mínimos metros ahorró 6,81 m con remuestreo posterior (IC 95 % de 5,54 a 8,21 m) y 6,68 m con remuestreo integrado (IC 95 % de 5,63 a 7,92 m). La interacción estimada fue de −0,13 m (IC 95 % de −0,42 a +0,20 m). El remuestreo integrado tuvo mayor cobertura en esta muestra. El ahorro en metros se estima para la cohorte común y los intervalos se basan en nueve zonas.
+
+[Datos completos](bench-pareto-holdout-ablation.csv.gz) · [Resumen y transiciones](bench-pareto-holdout-ablation-summary.json) · [Figura por zona](img/ablation-by-zone.png)
+
+## Evaluación multifrecuencia
+
+La fase 4 usa la cuadrícula de 1.296 trayectos y mantiene fijos sitios candidatos, modelo de terreno y parámetros de radio salvo la frecuencia. Se simulan 2.437, 5.800 y 11.000 MHz. El criterio nominal sobre el perfil A–B reproduce la cohorte de 1.141 bloqueados de referencia a 5.800 MHz. La alternativa directa se verifica con el perfil de las coordenadas que se usarían al aplicar. Para comparar bandas se usa el mismo identificador geográfico.
+
+Para cada par ordenado de frecuencias, se evalúa primero el diseño de origen conservando sitios y alturas. Si pierde viabilidad se compara el mejor ajuste discreto de alturas en los mismos sitios con un rediseño sobre A–B. Los casos de origen directo tienen cero repetidores. Se cuentan aparte los casos sin diseño de origen y los casos donde una ruta viable puede ahorrar metros de mástil. Las alturas se simulan con el mismo presupuesto de radio en las tres bandas y no representan equipos distintos.
+
+```powershell
+npm.cmd run bench:frequencies
+python scripts/analyze-frequencies.py node_modules/.vite/frequencies.json --figure frequency-transitions.png
+```
+
+Para dividir la corrida, pasar índice de partición, total de particiones y archivo de salida. El análisis comprueba el total de 1.296 identificadores únicos.
+
+En los 1.296 trayectos se encontraron 1.196, 1.202 y 1.202 diseños viables a 2.437, 5.800 y 11.000 MHz, respectivamente. Se verificaron los 3.600 diseños con perfiles independientes por salto. Los 1.141 casos bloqueados sobre el perfil nominal fueron comunes a las tres frecuencias con estos parámetros.
+
+| Cambio de frecuencia (GHz) | Diseños de origen que pierden viabilidad | Recuperados ajustando alturas | Recuperados adicionalmente al rediseñar |
+|---|---:|---:|---:|
+| 2,437 a 5,800 | 152 | 0 | 152 |
+| 2,437 a 11,000 | 643 | 0 | 642 |
+| 5,800 a 2,437 | 577 | 524 | 47 |
+| 5,800 a 11,000 | 672 | 0 | 671 |
+| 11,000 a 2,437 | 738 | 686 | 45 |
+| 11,000 a 5,800 | 472 | 449 | 22 |
+
+La recuperación adicional cuenta solo los casos que conservar los sitios y reajustar alturas no resolvió. El archivo registra denominadores, cobertura y resultados por región. [Resumen multifrecuencia](bench-frequencies-summary.json) · [Diseños y transiciones](bench-frequencies.json.gz) · [Figura de recuperación](img/frequency-transitions.png)
+
+## Tiempo de cálculo en una muestra de 8 km
+
+Medición aislada en Windows con Node 26.13.0 e Intel Xeon E5-2630 v3. Se eligió un enlace bloqueado de 8 km por zona. Cada configuración tuvo un calentamiento y diez rondas con orden rotado. La caché fría reinicia las teselas del banco y la caliente precarga terreno. El tiempo total cubre perfil base, búsqueda y comprobación del candidato con menos metros. Se reportan la mediana de las medianas y la mediana de los p95 por caso.
+
+| Configuración | Mediana | p95 |
+|---|---:|---:|
+| Posterior, caché caliente | 14,0 ms | 28,2 ms |
+| Integrada, caché caliente | 63,4 ms | 83,0 ms |
+| Posterior, caché fría | 30,5 ms | 46,5 ms |
+| Integrada, caché fría | 78,5 ms | 101,9 ms |
+
+Los tiempos corresponden a la búsqueda en esta submuestra de 8 km. [Mediciones por caso y ronda](bench-pareto-timing.csv)

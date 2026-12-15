@@ -1,0 +1,442 @@
+{
+  "cases": 1296,
+  "blocked_all_bands": 1141,
+  "coverage": {
+    "2437": {
+      "direct": {
+        "blocked": 1142,
+        "good": 69,
+        "marginal": 85
+      },
+      "nominal_blocked": 1141,
+      "viable": 1196,
+      "viable_common_blocked": 1041
+    },
+    "5800": {
+      "direct": {
+        "blocked": 1142,
+        "good": 70,
+        "marginal": 84
+      },
+      "nominal_blocked": 1141,
+      "viable": 1202,
+      "viable_common_blocked": 1047
+    },
+    "11000": {
+      "direct": {
+        "blocked": 1142,
+        "good": 54,
+        "marginal": 100
+      },
+      "nominal_blocked": 1141,
+      "viable": 1202,
+      "viable_common_blocked": 1048
+    }
+  },
+  "transitions": {
+    "2437->5800": {
+      "with_origin_design": 1196,
+      "without_origin_design": 100,
+      "lost_viability": 152,
+      "recovered_fixed": 0,
+      "recovered_global": 152,
+      "recovered_either": 152,
+      "additional_recovery_global": 152,
+      "viable_saves_metres_at_fixed_sites": 316,
+      "viable_saves_metres": 315,
+      "mean_savings_m_when_viable_and_global_exists": 3.539272030651341
+    },
+    "2437->11000": {
+      "with_origin_design": 1196,
+      "without_origin_design": 100,
+      "lost_viability": 643,
+      "recovered_fixed": 0,
+      "recovered_global": 642,
+      "recovered_either": 642,
+      "additional_recovery_global": 642,
+      "viable_saves_metres_at_fixed_sites": 168,
+      "viable_saves_metres": 188,
+      "mean_savings_m_when_viable_and_global_exists": 4.005424954792043
+    },
+    "5800->2437": {
+      "with_origin_design": 1202,
+      "without_origin_design": 94,
+      "lost_viability": 577,
+      "recovered_fixed": 524,
+      "recovered_global": 571,
+      "recovered_either": 571,
+      "additional_recovery_global": 47,
+      "viable_saves_metres_at_fixed_sites": 100,
+      "viable_saves_metres": 71,
+      "mean_savings_m_when_viable_and_global_exists": 1.808
+    },
+    "5800->11000": {
+      "with_origin_design": 1202,
+      "without_origin_design": 94,
+      "lost_viability": 672,
+      "recovered_fixed": 0,
+      "recovered_global": 671,
+      "recovered_either": 671,
+      "additional_recovery_global": 671,
+      "viable_saves_metres_at_fixed_sites": 95,
+      "viable_saves_metres": 65,
+      "mean_savings_m_when_viable_and_global_exists": 1.2452830188679245
+    },
+    "11000->2437": {
+      "with_origin_design": 1202,
+      "without_origin_design": 94,
+      "lost_viability": 738,
+      "recovered_fixed": 686,
+      "recovered_global": 731,
+      "recovered_either": 731,
+      "additional_recovery_global": 45,
+      "viable_saves_metres_at_fixed_sites": 81,
+      "viable_saves_metres": 207,
+      "mean_savings_m_when_viable_and_global_exists": 9.719827586206897
+    },
+    "11000->5800": {
+      "with_origin_design": 1202,
+      "without_origin_design": 94,
+      "lost_viability": 472,
+      "recovered_fixed": 449,
+      "recovered_global": 471,
+      "recovered_either": 471,
+      "additional_recovery_global": 22,
+      "viable_saves_metres_at_fixed_sites": 133,
+      "viable_saves_metres": 357,
+      "mean_savings_m_when_viable_and_global_exists": 8.904109589041095
+    }
+  },
+  "by_region": {
+    "costa": {
+      "cases": 432,
+      "blocked_all_bands": 367,
+      "coverage": {
+        "2437": {
+          "direct": {
+            "blocked": 368,
+            "good": 33,
+            "marginal": 31
+          },
+          "nominal_blocked": 367,
+          "viable": 407,
+          "viable_common_blocked": 342
+        },
+        "5800": {
+          "direct": {
+            "blocked": 368,
+            "good": 33,
+            "marginal": 31
+          },
+          "nominal_blocked": 367,
+          "viable": 407,
+          "viable_common_blocked": 342
+        },
+        "11000": {
+          "direct": {
+            "blocked": 368,
+            "good": 21,
+            "marginal": 43
+          },
+          "nominal_blocked": 367,
+          "viable": 406,
+          "viable_common_blocked": 342
+        }
+      },
+      "transitions": {
+        "2437->5800": {
+          "with_origin_design": 407,
+          "without_origin_design": 25,
+          "lost_viability": 54,
+          "recovered_fixed": 0,
+          "recovered_global": 54,
+          "recovered_either": 54,
+          "additional_recovery_global": 54,
+          "viable_saves_metres_at_fixed_sites": 97,
+          "viable_saves_metres": 108,
+          "mean_savings_m_when_viable_and_global_exists": 3.271954674220963
+        },
+        "2437->11000": {
+          "with_origin_design": 407,
+          "without_origin_design": 25,
+          "lost_viability": 204,
+          "recovered_fixed": 0,
+          "recovered_global": 203,
+          "recovered_either": 203,
+          "additional_recovery_global": 203,
+          "viable_saves_metres_at_fixed_sites": 55,
+          "viable_saves_metres": 66,
+          "mean_savings_m_when_viable_and_global_exists": 3.5467980295566504
+        },
+        "5800->2437": {
+          "with_origin_design": 407,
+          "without_origin_design": 25,
+          "lost_viability": 189,
+          "recovered_fixed": 168,
+          "recovered_global": 189,
+          "recovered_either": 189,
+          "additional_recovery_global": 21,
+          "viable_saves_metres_at_fixed_sites": 31,
+          "viable_saves_metres": 24,
+          "mean_savings_m_when_viable_and_global_exists": 1.5825688073394495
+        },
+        "5800->11000": {
+          "with_origin_design": 407,
+          "without_origin_design": 25,
+          "lost_viability": 212,
+          "recovered_fixed": 0,
+          "recovered_global": 211,
+          "recovered_either": 211,
+          "additional_recovery_global": 211,
+          "viable_saves_metres_at_fixed_sites": 28,
+          "viable_saves_metres": 19,
+          "mean_savings_m_when_viable_and_global_exists": 0.8974358974358975
+        },
+        "11000->2437": {
+          "with_origin_design": 406,
+          "without_origin_design": 26,
+          "lost_viability": 244,
+          "recovered_fixed": 228,
+          "recovered_global": 244,
+          "recovered_either": 244,
+          "additional_recovery_global": 16,
+          "viable_saves_metres_at_fixed_sites": 25,
+          "viable_saves_metres": 65,
+          "mean_savings_m_when_viable_and_global_exists": 7.716049382716049
+        },
+        "11000->5800": {
+          "with_origin_design": 406,
+          "without_origin_design": 26,
+          "lost_viability": 162,
+          "recovered_fixed": 160,
+          "recovered_global": 162,
+          "recovered_either": 162,
+          "additional_recovery_global": 2,
+          "viable_saves_metres_at_fixed_sites": 42,
+          "viable_saves_metres": 101,
+          "mean_savings_m_when_viable_and_global_exists": 7.807377049180328
+        }
+      }
+    },
+    "sierra": {
+      "cases": 432,
+      "blocked_all_bands": 408,
+      "coverage": {
+        "2437": {
+          "direct": {
+            "blocked": 408,
+            "good": 20,
+            "marginal": 4
+          },
+          "nominal_blocked": 408,
+          "viable": 378,
+          "viable_common_blocked": 354
+        },
+        "5800": {
+          "direct": {
+            "blocked": 408,
+            "marginal": 9,
+            "good": 15
+          },
+          "nominal_blocked": 408,
+          "viable": 382,
+          "viable_common_blocked": 358
+        },
+        "11000": {
+          "direct": {
+            "blocked": 408,
+            "marginal": 14,
+            "good": 10
+          },
+          "nominal_blocked": 408,
+          "viable": 383,
+          "viable_common_blocked": 359
+        }
+      },
+      "transitions": {
+        "2437->5800": {
+          "with_origin_design": 378,
+          "without_origin_design": 54,
+          "lost_viability": 45,
+          "recovered_fixed": 0,
+          "recovered_global": 45,
+          "recovered_either": 45,
+          "additional_recovery_global": 45,
+          "viable_saves_metres_at_fixed_sites": 102,
+          "viable_saves_metres": 46,
+          "mean_savings_m_when_viable_and_global_exists": 2.7177177177177176
+        },
+        "2437->11000": {
+          "with_origin_design": 378,
+          "without_origin_design": 54,
+          "lost_viability": 213,
+          "recovered_fixed": 0,
+          "recovered_global": 213,
+          "recovered_either": 213,
+          "additional_recovery_global": 213,
+          "viable_saves_metres_at_fixed_sites": 50,
+          "viable_saves_metres": 27,
+          "mean_savings_m_when_viable_and_global_exists": 3.212121212121212
+        },
+        "5800->2437": {
+          "with_origin_design": 382,
+          "without_origin_design": 50,
+          "lost_viability": 98,
+          "recovered_fixed": 88,
+          "recovered_global": 94,
+          "recovered_either": 94,
+          "additional_recovery_global": 6,
+          "viable_saves_metres_at_fixed_sites": 57,
+          "viable_saves_metres": 29,
+          "mean_savings_m_when_viable_and_global_exists": 1.8309859154929577
+        },
+        "5800->11000": {
+          "with_origin_design": 382,
+          "without_origin_design": 50,
+          "lost_viability": 219,
+          "recovered_fixed": 0,
+          "recovered_global": 219,
+          "recovered_either": 219,
+          "additional_recovery_global": 219,
+          "viable_saves_metres_at_fixed_sites": 40,
+          "viable_saves_metres": 11,
+          "mean_savings_m_when_viable_and_global_exists": 0.9202453987730062
+        },
+        "11000->2437": {
+          "with_origin_design": 383,
+          "without_origin_design": 49,
+          "lost_viability": 158,
+          "recovered_fixed": 145,
+          "recovered_global": 153,
+          "recovered_either": 153,
+          "additional_recovery_global": 8,
+          "viable_saves_metres_at_fixed_sites": 47,
+          "viable_saves_metres": 104,
+          "mean_savings_m_when_viable_and_global_exists": 10.777777777777779
+        },
+        "11000->5800": {
+          "with_origin_design": 383,
+          "without_origin_design": 49,
+          "lost_viability": 72,
+          "recovered_fixed": 63,
+          "recovered_global": 71,
+          "recovered_either": 71,
+          "additional_recovery_global": 8,
+          "viable_saves_metres_at_fixed_sites": 72,
+          "viable_saves_metres": 166,
+          "mean_savings_m_when_viable_and_global_exists": 10.17684887459807
+        }
+      }
+    },
+    "selva": {
+      "cases": 432,
+      "blocked_all_bands": 366,
+      "coverage": {
+        "2437": {
+          "direct": {
+            "marginal": 50,
+            "blocked": 366,
+            "good": 16
+          },
+          "nominal_blocked": 366,
+          "viable": 411,
+          "viable_common_blocked": 345
+        },
+        "5800": {
+          "direct": {
+            "good": 22,
+            "blocked": 366,
+            "marginal": 44
+          },
+          "nominal_blocked": 366,
+          "viable": 413,
+          "viable_common_blocked": 347
+        },
+        "11000": {
+          "direct": {
+            "marginal": 43,
+            "blocked": 366,
+            "good": 23
+          },
+          "nominal_blocked": 366,
+          "viable": 413,
+          "viable_common_blocked": 347
+        }
+      },
+      "transitions": {
+        "2437->5800": {
+          "with_origin_design": 411,
+          "without_origin_design": 21,
+          "lost_viability": 53,
+          "recovered_fixed": 0,
+          "recovered_global": 53,
+          "recovered_either": 53,
+          "additional_recovery_global": 53,
+          "viable_saves_metres_at_fixed_sites": 117,
+          "viable_saves_metres": 161,
+          "mean_savings_m_when_viable_and_global_exists": 4.567039106145251
+        },
+        "2437->11000": {
+          "with_origin_design": 411,
+          "without_origin_design": 21,
+          "lost_viability": 226,
+          "recovered_fixed": 0,
+          "recovered_global": 226,
+          "recovered_either": 226,
+          "additional_recovery_global": 226,
+          "viable_saves_metres_at_fixed_sites": 63,
+          "viable_saves_metres": 95,
+          "mean_savings_m_when_viable_and_global_exists": 5.216216216216216
+        },
+        "5800->2437": {
+          "with_origin_design": 413,
+          "without_origin_design": 19,
+          "lost_viability": 290,
+          "recovered_fixed": 268,
+          "recovered_global": 288,
+          "recovered_either": 288,
+          "additional_recovery_global": 20,
+          "viable_saves_metres_at_fixed_sites": 12,
+          "viable_saves_metres": 18,
+          "mean_savings_m_when_viable_and_global_exists": 2.154471544715447
+        },
+        "5800->11000": {
+          "with_origin_design": 413,
+          "without_origin_design": 19,
+          "lost_viability": 241,
+          "recovered_fixed": 0,
+          "recovered_global": 241,
+          "recovered_either": 241,
+          "additional_recovery_global": 241,
+          "viable_saves_metres_at_fixed_sites": 27,
+          "viable_saves_metres": 35,
+          "mean_savings_m_when_viable_and_global_exists": 1.947674418604651
+        },
+        "11000->2437": {
+          "with_origin_design": 413,
+          "without_origin_design": 19,
+          "lost_viability": 336,
+          "recovered_fixed": 313,
+          "recovered_global": 334,
+          "recovered_either": 334,
+          "additional_recovery_global": 21,
+          "viable_saves_metres_at_fixed_sites": 9,
+          "viable_saves_metres": 38,
+          "mean_savings_m_when_viable_and_global_exists": 10.844155844155845
+        },
+        "11000->5800": {
+          "with_origin_design": 413,
+          "without_origin_design": 19,
+          "lost_viability": 238,
+          "recovered_fixed": 226,
+          "recovered_global": 238,
+          "recovered_either": 238,
+          "additional_recovery_global": 12,
+          "viable_saves_metres_at_fixed_sites": 19,
+          "viable_saves_metres": 90,
+          "mean_savings_m_when_viable_and_global_exists": 8.17142857142857
+        }
+      }
+    }
+  }
+}

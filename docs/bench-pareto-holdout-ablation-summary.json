@@ -1,0 +1,326 @@
+{
+  "cases": 1141,
+  "current_viable": 1042,
+  "minimum_repeaters": {
+    "viable": 1047,
+    "paired": 1042,
+    "gained": 5,
+    "lost": 0,
+    "repeaters": {
+      "lower": 7,
+      "higher": 0,
+      "median_delta": 0.0,
+      "mean_delta": -0.0067178502879078695
+    },
+    "height_m": {
+      "lower": 53,
+      "higher": 7,
+      "median_delta": 0.0,
+      "mean_delta": -0.30230326295585414
+    },
+    "total_m": {
+      "lower": 54,
+      "higher": 6,
+      "median_delta": 0.0,
+      "mean_delta": -0.6525911708253359
+    },
+    "worst_margin_db": {
+      "lower": 37,
+      "higher": 73,
+      "median_delta": 0.0,
+      "mean_delta": 0.0010917080234314628
+    }
+  },
+  "minimum_height": {
+    "viable": 1047,
+    "paired": 1042,
+    "gained": 5,
+    "lost": 0,
+    "repeaters": {
+      "lower": 0,
+      "higher": 455,
+      "median_delta": 0.0,
+      "mean_delta": 0.5211132437619962
+    },
+    "height_m": {
+      "lower": 480,
+      "higher": 0,
+      "median_delta": 0.0,
+      "mean_delta": -8.238963531669866
+    },
+    "total_m": {
+      "lower": 323,
+      "higher": 55,
+      "median_delta": 0.0,
+      "mean_delta": -9.870441458733206
+    },
+    "worst_margin_db": {
+      "lower": 75,
+      "higher": 362,
+      "median_delta": 0.0,
+      "mean_delta": 0.8351917299519144
+    }
+  },
+  "minimum_total_m": {
+    "viable": 1047,
+    "paired": 1042,
+    "gained": 5,
+    "lost": 0,
+    "repeaters": {
+      "lower": 1,
+      "higher": 286,
+      "median_delta": 0.0,
+      "mean_delta": 0.32341650671785027
+    },
+    "height_m": {
+      "lower": 326,
+      "higher": 1,
+      "median_delta": 0.0,
+      "mean_delta": -6.952975047984645
+    },
+    "total_m": {
+      "lower": 327,
+      "higher": 0,
+      "median_delta": 0.0,
+      "mean_delta": -10.263915547024952,
+      "ci95_mean_delta": [
+        -11.988416988416988,
+        -8.698366954851105
+      ]
+    },
+    "worst_margin_db": {
+      "lower": 81,
+      "higher": 226,
+      "median_delta": 0.0,
+      "mean_delta": 0.37497636028142745,
+      "ci95_mean_delta": [
+        0.24096455405185477,
+        0.5116829182843031
+      ]
+    }
+  },
+  "maximum_margin": {
+    "viable": 1047,
+    "paired": 1042,
+    "gained": 5,
+    "lost": 0,
+    "repeaters": {
+      "lower": 0,
+      "higher": 1042,
+      "median_delta": 8.0,
+      "mean_delta": 8.04510556621881
+    },
+    "height_m": {
+      "lower": 128,
+      "higher": 659,
+      "median_delta": 15.0,
+      "mean_delta": 12.71113243761996
+    },
+    "total_m": {
+      "lower": 1,
+      "higher": 1041,
+      "median_delta": 315.0,
+      "mean_delta": 294.9952015355086
+    },
+    "worst_margin_db": {
+      "lower": 0,
+      "higher": 1042,
+      "median_delta": 15.498319692578391,
+      "mean_delta": 15.358074860739604
+    }
+  },
+  "ablation": {
+    "viable": {
+      "post_minimum_repeaters": 797,
+      "post_minimum_total_m": 785,
+      "minimum_repeaters": 1047,
+      "minimum_total_m": 1047
+    },
+    "paired_all_four": 734,
+    "transitions": {
+      "post_minimum_repeaters -> post_minimum_total_m": {
+        "gained": 51,
+        "lost": 63,
+        "mean_delta_viability": -0.010517090271691499,
+        "ci95_delta_viability": [
+          -0.029955947136563875,
+          0.010471204188481676
+        ]
+      },
+      "minimum_repeaters -> minimum_total_m": {
+        "gained": 0,
+        "lost": 0,
+        "mean_delta_viability": 0,
+        "ci95_delta_viability": [
+          0,
+          0
+        ]
+      },
+      "post_minimum_repeaters -> minimum_repeaters": {
+        "gained": 250,
+        "lost": 0,
+        "mean_delta_viability": 0.21910604732690622,
+        "ci95_delta_viability": [
+          0.17585301837270342,
+          0.26102292768959434
+        ]
+      },
+      "post_minimum_total_m -> minimum_total_m": {
+        "gained": 262,
+        "lost": 0,
+        "mean_delta_viability": 0.22962313759859773,
+        "ci95_delta_viability": [
+          0.19247594050743658,
+          0.2691292875989446
+        ]
+      }
+    },
+    "by_zone": {
+      "costa_LaLibertad": {
+        "cases": 129,
+        "viable": {
+          "post_minimum_repeaters": 79,
+          "post_minimum_total_m": 78,
+          "minimum_repeaters": 113,
+          "minimum_total_m": 113
+        },
+        "paired_all_four": 69,
+        "objective_during_search_saved_m": 8.043478260869565
+      },
+      "costa_Lambayeque": {
+        "cases": 120,
+        "viable": {
+          "post_minimum_repeaters": 97,
+          "post_minimum_total_m": 95,
+          "minimum_repeaters": 111,
+          "minimum_total_m": 111
+        },
+        "paired_all_four": 93,
+        "objective_during_search_saved_m": 2.849462365591398
+      },
+      "costa_Piura": {
+        "cases": 118,
+        "viable": {
+          "post_minimum_repeaters": 103,
+          "post_minimum_total_m": 103,
+          "minimum_repeaters": 118,
+          "minimum_total_m": 118
+        },
+        "paired_all_four": 98,
+        "objective_during_search_saved_m": 3.163265306122449
+      },
+      "selva_MadreDeDios": {
+        "cases": 116,
+        "viable": {
+          "post_minimum_repeaters": 88,
+          "post_minimum_total_m": 83,
+          "minimum_repeaters": 116,
+          "minimum_total_m": 116
+        },
+        "paired_all_four": 78,
+        "objective_during_search_saved_m": 5.1923076923076925
+      },
+      "selva_SanMartin": {
+        "cases": 130,
+        "viable": {
+          "post_minimum_repeaters": 83,
+          "post_minimum_total_m": 86,
+          "minimum_repeaters": 112,
+          "minimum_total_m": 112
+        },
+        "paired_all_four": 83,
+        "objective_during_search_saved_m": 7.168674698795181
+      },
+      "selva_Ucayali": {
+        "cases": 120,
+        "viable": {
+          "post_minimum_repeaters": 87,
+          "post_minimum_total_m": 84,
+          "minimum_repeaters": 119,
+          "minimum_total_m": 119
+        },
+        "paired_all_four": 79,
+        "objective_during_search_saved_m": 3.607594936708861
+      },
+      "sierra_Cajamarca": {
+        "cases": 133,
+        "viable": {
+          "post_minimum_repeaters": 77,
+          "post_minimum_total_m": 73,
+          "minimum_repeaters": 116,
+          "minimum_total_m": 116
+        },
+        "paired_all_four": 68,
+        "objective_during_search_saved_m": 9.779411764705882
+      },
+      "sierra_Huancavelica": {
+        "cases": 136,
+        "viable": {
+          "post_minimum_repeaters": 72,
+          "post_minimum_total_m": 79,
+          "minimum_repeaters": 115,
+          "minimum_total_m": 115
+        },
+        "paired_all_four": 65,
+        "objective_during_search_saved_m": 11.846153846153847
+      },
+      "sierra_Puno": {
+        "cases": 139,
+        "viable": {
+          "post_minimum_repeaters": 111,
+          "post_minimum_total_m": 104,
+          "minimum_repeaters": 127,
+          "minimum_total_m": 127
+        },
+        "paired_all_four": 101,
+        "objective_during_search_saved_m": 10.445544554455445
+      }
+    },
+    "mean_savings_m": {
+      "objective_after_search": 6.8119891008174385,
+      "objective_during_search": 6.682561307901907,
+      "integrated_count_objective": 0.55858310626703,
+      "integrated_meter_objective": 0.42915531335149865,
+      "interaction": -0.12942779291553133
+    },
+    "ci95_mean_savings_m": {
+      "objective_after_search": [
+        5.537190082644628,
+        8.207810320781032
+      ],
+      "objective_during_search": [
+        5.627586206896551,
+        7.9209370424597365
+      ],
+      "integrated_count_objective": [
+        0.08823529411764706,
+        0.8819714656290532
+      ],
+      "integrated_meter_objective": [
+        0.2529182879377432,
+        0.6108597285067874
+      ],
+      "interaction": [
+        -0.41875,
+        0.20239880059970014
+      ]
+    }
+  },
+  "mean_savings_m_leave_one_zone_out": {
+    "costa_LaLibertad": 9.973147153598282,
+    "costa_Lambayeque": 10.912996777658432,
+    "costa_Piura": 10.827922077922079,
+    "selva_MadreDeDios": 10.64185544768069,
+    "selva_SanMartin": 10.521505376344086,
+    "selva_Ucayali": 10.693391115926326,
+    "sierra_Cajamarca": 9.994612068965518,
+    "sierra_Huancavelica": 9.180151024811218,
+    "sierra_Puno": 9.62295081967213
+  },
+  "blocks": 27,
+  "by_stratum": {
+    "costa": 367,
+    "selva": 366,
+    "sierra": 408
+  }
+}

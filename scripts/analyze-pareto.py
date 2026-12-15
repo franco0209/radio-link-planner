@@ -82,15 +82,38 @@ render();
 </script></html>""", encoding='utf-8')
 
 
-def ablation_summary(routes, case_ids):
+def ablation_summary(routes, case_ids, holdout):
     methods = ('post_minimum_repeaters', 'post_minimum_total_m', 'minimum_repeaters', 'minimum_total_m')
     data = [{r['case']: r for r in routes[method]} for method in methods]
     assert all(len(routes[method]) == len(case_ids) and rows.keys() == case_ids
                for method, rows in zip(methods, data)), 'Incomplete ablation'
     viable = [sum(r['verdict'] == 'good' for r in rows.values()) for rows in data]
     paired = [case for case in sorted(case_ids) if all(rows[case]['verdict'] == 'good' for rows in data)]
-    result = {'viable': dict(zip(methods, viable)), 'paired_all_four': len(paired)}
+    result = {'viable': dict(zip(methods, viable)), 'paired_all_four': len(paired),
+              'transitions': {}}
+    for left, right in ((0, 1), (2, 3), (0, 2), (1, 3)):
+        before, after = data[left], data[right]
+        name = f'{methods[left]} -> {methods[right]}'
+        delta = [(before[case]['block'], int(after[case]['verdict'] == 'good') -
+                  int(before[case]['verdict'] == 'good')) for case in sorted(case_ids)]
+        result['transitions'][name] = {'gained': sum(d > 0 for _, d in delta), 'lost': sum(d < 0 for _, d in delta),
+                                       'mean_delta_viability': mean(d for _, d in delta)}
+        if holdout:
+            result['transitions'][name]['ci95_delta_viability'] = paired_interval(delta)
     if paired:
+        if holdout:
+            zones = sorted({r['block'].rsplit('_', 1)[0] for r in data[0].values()})
+            result['by_zone'] = {}
+            for zone in zones:
+                ids = [k for k in sorted(case_ids) if data[0][k]['block'].rsplit('_', 1)[0] == zone]
+                common = [k for k in paired if k in ids]
+                result['by_zone'][zone] = {
+                    'cases': len(ids), 'viable': {method: sum(rows[k]['verdict'] == 'good' for k in ids)
+                                                  for method, rows in zip(methods, data)},
+                    'paired_all_four': len(common),
+                    'objective_during_search_saved_m': mean(float(data[2][k]['total_m']) -
+                                                             float(data[3][k]['total_m']) for k in common) if common else None,
+                }
         post_count, post_meters, integrated_count, integrated_meters = [
             [float(rows[case]['total_m']) for case in paired] for rows in data
         ]
@@ -102,6 +125,14 @@ def ablation_summary(routes, case_ids):
             'interaction': mean((c - d) - (a - b) for a, b, c, d in
                                 zip(post_count, post_meters, integrated_count, integrated_meters)),
         }
+        if holdout:
+            rows = list(zip(post_count, post_meters, integrated_count, integrated_meters))
+            blocks = [data[0][case]['block'] for case in paired]
+            contrasts = zip(*[(a-b, c-d, a-c, b-d, (c-d)-(a-b)) for a, b, c, d in rows])
+            result['ci95_mean_savings_m'] = {
+                name: paired_interval(list(zip(blocks, differences)))
+                for name, differences in zip(result['mean_savings_m'], contrasts)
+            }
     return result
 
 
@@ -110,6 +141,7 @@ def main():
     parser.add_argument('csv', nargs='+', type=Path)
     parser.add_argument('--figure', type=Path)
     parser.add_argument('--explorer', type=Path)
+    parser.add_argument('--ablation-figure', type=Path)
     parser.add_argument('--holdout', action='store_true')
     args = parser.parse_args()
     routes = defaultdict(list)
@@ -141,7 +173,7 @@ def main():
                 result[field]['ci95_mean_delta'] = paired_interval(differences)
         summary[objective] = result
     if routes.get('post_minimum_repeaters') or routes.get('post_minimum_total_m'):
-        summary['ablation'] = ablation_summary(routes, baseline.keys())
+        summary['ablation'] = ablation_summary(routes, baseline.keys(), args.holdout)
     if args.holdout:
         pairs = pairs_by_objective['minimum_total_m']
         cases = [(a['block'].rsplit('_', 1)[0], float(a['total_m']) - float(b['total_m'])) for a, b in pairs]
@@ -152,6 +184,18 @@ def main():
         summary['by_stratum'] = dict(Counter(row['block'].split('_')[0] for row in baseline.values()))
     print(json.dumps(summary, indent=2, ensure_ascii=False))
 
+    if args.ablation_figure:
+        zones = summary['ablation']['by_zone']
+        names = {'LaLibertad': 'La Libertad', 'MadreDeDios': 'Madre de Dios', 'SanMartin': 'San Martín'}
+        ids = [zone.split('_', 1)[1] for zone in zones]
+        labels = [names.get(zone, zone) for zone in ids]
+        values = [z['objective_during_search_saved_m'] for z in zones.values()]
+        fig, ax = plt.subplots(figsize=(7, 4.4), layout='constrained')
+        ax.barh(labels, values, color='#187d76')
+        ax.set(xlabel='Ahorro medio de mástil al cambiar de objetivo (m)',
+               title='Ablación con remuestreo integrado')
+        ax.invert_yaxis()
+        fig.savefig(args.ablation_figure, dpi=220)
     if args.explorer:
         write_explorer(args.explorer, baseline, routes)
     if args.figure:
