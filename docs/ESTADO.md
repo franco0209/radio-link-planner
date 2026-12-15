@@ -21,3 +21,7 @@ En los 101 enlaces bloqueados, el grafo por capas propuso 90 rutas viables sobre
 ## Próximo trabajo propuesto
 
 Definir y probar objetivos alternativos de optimización. Conservar como referencia el orden actual por cantidad de repetidores, altura común, disponibilidad y margen mínimo. Para comparar costos monetarios se necesitan precios verificables. Después, ampliar la muestra por zonas geográficas, preparar gráficas e intervalos de confianza y redactar el manuscrito.
+
+## Avance multiobjetivo
+
+La búsqueda multiobjetivo y su banco experimental están documentados en [PARETO.md](PARETO.md).

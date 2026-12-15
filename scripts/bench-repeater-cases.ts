@@ -32,3 +32,35 @@ export function repeaterBenchmarkCases(extended: boolean) {
   }
   return cases;
 }
+
+/** Fixed geographic blocks for evaluation, away from the four exploratory zones. */
+export function holdoutBenchmarkCases() {
+  const anchors = [
+    ['costa', 'Piura', -5.35, -80.35], ['costa', 'Lambayeque', -6.61, -79.64],
+    ['costa', 'LaLibertad', -7.70, -79.05], ['sierra', 'Cajamarca', -7.17, -78.46],
+    ['sierra', 'Huancavelica', -12.87, -74.97], ['sierra', 'Puno', -15.62, -70.39],
+    ['selva', 'SanMartin', -6.62, -76.28], ['selva', 'Ucayali', -8.62, -74.88],
+    ['selva', 'MadreDeDios', -12.86, -69.61],
+  ] as const;
+  const cases = [];
+  for (const [region, zone, baseLat, baseLng] of anchors) {
+    for (const offset of [-0.32, 0, 0.32]) {
+      const block = [region, zone, offset].join('_');
+      for (const dy of [-0.03, 0.03]) for (const dx of [-0.04, 0, 0.04]) {
+        for (const km of [8, 14, 20, 26]) for (const bearing of [0, 90]) {
+          const lat = baseLat + offset + dy;
+          const lng = baseLng + dx;
+          const endpoint = (sign: number) => ({
+            lat: lat + (bearing === 0 ? sign * km / (2 * 111.195) : 0),
+            lng: lng + (bearing === 90 ? sign * km / (2 * 111.195 * Math.cos(lat * Math.PI / 180)) : 0),
+          });
+          const samples = terrain(endpoint(-1), endpoint(1));
+          if (analyzeLink(samples, DEFAULT_PARAMS, { heightSearch: false }).verdict === 'blocked') {
+            cases.push({ id: [block, dy, dx, km, bearing].join('_'), block, samples });
+          }
+        }
+      }
+    }
+  }
+  return cases;
+}

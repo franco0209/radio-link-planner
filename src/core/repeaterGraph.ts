@@ -6,6 +6,8 @@ import type { LinkParams, RepeaterSuggestion, TerrainSample } from './types';
 
 interface Edge {
   firstHeight: number;
+  distanceKm: number;
+  endpoint: TerrainSample;
   availability: number;
   margin: number;
 }
@@ -13,6 +15,7 @@ interface Edge {
 interface Path {
   site: number;
   previous?: Path;
+  incoming?: Edge;
   hops: number;
   availability: number;
   margin: number;
@@ -67,14 +70,31 @@ function rememberPrefix(paths: Map<number, Path[]>, candidate: Path): boolean {
   return true;
 }
 
+interface FrontierOptions extends Pick<GraphSearchOptions, 'maxRepeaters' | 'minHopKm' | 'heightLadder' | 'metrics'> {
+  /** Optionally evaluate every edge on a fresh terrain profile. */
+  hopProfile?: (from: TerrainSample, to: TerrainSample) => TerrainSample[];
+}
+
 /** Best viable route on the sampled A–B line, with a common repeater mast height. */
 export function findRepeaterPath(
+  samples: TerrainSample[], params: LinkParams, options?: GraphSearchOptions,
+): RepeaterSuggestion | undefined {
+  return searchGraph(samples, params, options)[0];
+}
+
+/** One representative per non-dominated (count, common height, weakest margin). */
+export function findRepeaterFrontier(samples: TerrainSample[], params: LinkParams, options?: FrontierOptions) {
+  return searchGraph(samples, params, options, true);
+}
+
+function searchGraph(
   samples: TerrainSample[],
   params: LinkParams,
   { maxRepeaters = MAX_REPEATERS, minHopKm = 0.25, heightLadder = REPEATER_HEIGHT_LADDER,
-    strategy = 'layered', beamWidth = 8, metrics, excludedHops = [] }: GraphSearchOptions = {},
-): RepeaterSuggestion | undefined {
-  if (samples.length < 3 || maxRepeaters < 1) return;
+    strategy = 'layered', beamWidth = 8, metrics, excludedHops = [], hopProfile }: GraphSearchOptions & FrontierOptions = {},
+  frontier = false,
+): RepeaterSuggestion[] {
+  if (samples.length < 3 || maxRepeaters < 1) return [];
   const end = samples.length - 1;
   const spacing = Math.max(0, minHopKm);
   const sites = [0];
@@ -83,7 +103,7 @@ export function findRepeaterPath(
   }
   sites.push(end);
   const ladder = [...new Set(heightLadder)].filter(h => Number.isFinite(h) && h >= 0).sort((a, b) => a - b);
-  if (!ladder.length) return;
+  if (!ladder.length) return [];
   if ((strategy === 'beam' || strategy === 'beam-informed') && (!Number.isInteger(beamWidth) || beamWidth < 1)) {
     throw new RangeError('beamWidth must be a positive integer');
   }
@@ -106,7 +126,7 @@ export function findRepeaterPath(
     if (!edges.has(key)) {
       if (metrics) metrics.edgesEvaluated++;
       const d0 = samples[i].d;
-      const profile = samples.slice(i, j + 1).map(s => ({ ...s, d: s.d - d0 }));
+      const profile = hopProfile?.(samples[i], samples[j]) ?? samples.slice(i, j + 1).map(s => ({ ...s, d: s.d - d0 }));
       const evaluate = (h: number) => {
         if (metrics) metrics.linkAnalyses++;
         return analyzeLink(profile, hopParams(params, i === 0 ? params.heightAM : h, j === end ? params.heightBM : h),
@@ -126,7 +146,10 @@ export function findRepeaterPath(
         if (evaluate(ladder[mid]).verdict === 'good') high = mid;
         else low = mid + 1;
       }
-      edges.set(key, { firstHeight: low, availability: highest.availabilityPct / 100, margin: highest.fadeMarginDb });
+      edges.set(key, {
+        firstHeight: low, availability: highest.availabilityPct / 100, margin: highest.fadeMarginDb,
+        distanceKm: highest.distanceKm, endpoint: hopProfile ? profile[profile.length - 1] : samples[j],
+      });
     }
     return edges.get(key);
   };
@@ -146,7 +169,7 @@ export function findRepeaterPath(
     const link = viableEdge(path.site, j, level);
     if (!link) return;
     return {
-      site: j, previous: path, hops: path.hops + 1,
+      site: j, previous: path, incoming: link, hops: path.hops + 1,
       availability: path.availability * link.availability, margin: Math.min(path.margin, link.margin),
     };
   };
@@ -290,9 +313,52 @@ export function findRepeaterPath(
     }
   };
 
+  const suggestion = (path: Path, height: number): RepeaterSuggestion => {
+    const nodes: Path[] = [];
+    for (let prefix: Path | undefined = path; prefix?.incoming; prefix = prefix.previous) nodes.push(prefix);
+    nodes.reverse();
+    return {
+      repeaters: nodes.slice(0, -1).map(node => {
+        const { lat, lng, h } = node.incoming!.endpoint;
+        return { lat, lng, heightM: height, elevationM: h, atKm: samples[node.site].d };
+      }),
+      verdict: 'good',
+      availabilityPct: path.availability * 100,
+      minFadeMarginDb: path.margin,
+      hopKm: nodes.map(node => node.incoming!.distanceKm),
+    };
+  };
+
+  let limit = Math.min(Math.floor(maxRepeaters), sites.length - 2) + 1;
+  if (frontier) {
+    const routes: RepeaterSuggestion[] = [];
+    for (const [level, height] of ladder.entries()) {
+      let previous = [start];
+      for (let hops = 1; hops <= limit && previous.length; hops++) {
+        const next = new Map<number, Path>();
+        for (const path of previous) {
+          for (const j of hops === limit ? [end] : sites) {
+            const candidate = extend(path, j, level);
+            const incumbent = next.get(j);
+            // Appending the same suffix preserves the ordering by bottleneck
+            // margin at a fixed site and hop count.
+            if (candidate && (!incumbent || candidate.margin > incumbent.margin)) next.set(j, candidate);
+          }
+        }
+        const goal = next.get(end);
+        if (goal) routes.push(suggestion(goal, height));
+        next.delete(end);
+        previous = [...next.values()];
+      }
+    }
+    return routes.filter(route => !routes.some(other =>
+      other !== route && other.repeaters.length <= route.repeaters.length
+      && other.repeaters[0].heightM <= route.repeaters[0].heightM
+      && other.minFadeMarginDb >= route.minFadeMarginDb));
+  }
+
   let best: Path | undefined;
   let height = 0;
-  let limit = Math.min(Math.floor(maxRepeaters), sites.length - 2) + 1;
   for (let level = 0; level < ladder.length && limit >= 2; level++) {
     const result = searchHeight(level, limit);
     if (result) {
@@ -301,20 +367,7 @@ export function findRepeaterPath(
       limit = result.hops - 1; // Taller masts must save at least one hop.
     }
   }
-  if (!best) return;
-  const nodes: number[] = [];
-  for (let path: Path | undefined = best; path; path = path.previous) nodes.push(path.site);
-  nodes.reverse();
-  return {
-    repeaters: nodes.slice(1, -1).map(i => {
-      const { lat, lng, h, d } = samples[i];
-      return { lat, lng, heightM: height, elevationM: h, atKm: d };
-    }),
-    verdict: 'good',
-    availabilityPct: best.availability * 100,
-    minFadeMarginDb: best.margin,
-    hopKm: nodes.slice(1).map((j, k) => samples[j].d - samples[nodes[k]].d),
-  };
+  return best ? [suggestion(best, height)] : [];
 }
 
 /** Keep diverse short-route suggestions and the existing partial-route fallback. */

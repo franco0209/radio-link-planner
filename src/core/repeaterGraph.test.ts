@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { DEFAULT_PARAMS } from './analysis';
-import { findRepeaterPath, suggestMultiHop } from './repeaterGraph';
+import { findRepeaterFrontier, findRepeaterPath, suggestMultiHop } from './repeaterGraph';
 import { analyzeRoute } from './route';
 import type { TerrainSample } from './types';
 
@@ -119,4 +119,44 @@ it('uses up to ten repeaters in route order through the planner entry point', ()
   expect(result.verdict).toBe('good');
   expect(result.repeaters.map(s => s.atKm)).toEqual(Array.from({ length: 10 }, (_, i) => 3 * (i + 1)));
   expect(result.hopKm).toHaveLength(11);
+});
+it('matches exhaustive enumeration of the Pareto frontier on fresh hop profiles', () => {
+  const samples = ridgeProfile(1, 3);
+  const params = { ...DEFAULT_PARAMS, heightAM: 30, heightBM: 30 };
+  const profile = (a: TerrainSample, b: TerrainSample) => [
+    { ...a, h: 100, d: 0 },
+    { ...a, h: a.d < 3 && b.d > 3 ? 116 : 100, d: (b.d - a.d) / 2 },
+    { ...b, h: 100, d: b.d - a.d },
+  ];
+  const end = samples.at(-1)!;
+  const scores: number[][] = [];
+  for (const height of ladder) {
+    for (const [i, a] of samples.slice(1, -1).entries()) {
+      for (const stops of [[a], ...samples.slice(i + 2, -1).map(b => [a, b])]) {
+        const nodes = [samples[0], ...stops, end];
+        const route = analyzeRoute(nodes.slice(1).map((b, k) => profile(nodes[k], b)), params,
+          [params.heightAM, ...stops.map(() => height), params.heightBM], { heightSearch: false });
+        if (route.verdict === 'good') scores.push([stops.length, height, route.minFadeMarginDb]);
+      }
+    }
+  }
+  const expected = scores.filter(([n, h, m]) => !scores.some(([otherN, otherH, otherM]) =>
+    otherN <= n && otherH <= h && otherM >= m && (otherN < n || otherH < h || otherM > m)));
+  const frontier = findRepeaterFrontier(samples, params, { maxRepeaters: 2, heightLadder: ladder, hopProfile: profile });
+  expect(frontier.length).toBeGreaterThan(1);
+  expect(new Set(frontier.map(r => [r.repeaters.length, r.repeaters[0].heightM, r.minFadeMarginDb].join(','))))
+    .toEqual(new Set(expected.map(score => score.join(','))));
+});
+
+it('returns the effective repeater coordinates, elevation and hop lengths', () => {
+  const samples = ridgeProfile(0, 2);
+  const route = findRepeaterFrontier(samples, DEFAULT_PARAMS, {
+    maxRepeaters: 1,
+    hopProfile: (a, b) => [
+      { ...a, lat: 0.00001, h: 101, d: 0 },
+      { ...b, lat: 0.00001, h: 101, d: b.d - a.d + 0.01 },
+    ],
+  })[0];
+  expect(route.repeaters).toMatchObject([{ lat: 0.00001, elevationM: 101, atKm: 1.5 }]);
+  expect(route.hopKm).toEqual([1.51, 1.51]);
 });
