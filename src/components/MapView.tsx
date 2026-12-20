@@ -79,7 +79,7 @@ export function MapView({
   // Create the map once.
   useEffect(() => {
     if (!el.current || map.current) return;
-    const m = L.map(el.current, { zoomControl: false, worldCopyJump: true }).setView([-12.05, -77.04], 5);
+    const m = L.map(el.current, { zoomControl: false, worldCopyJump: true }).setView([-16.3989, -71.5369], 11);
     L.control.zoom({ position: 'bottomright' }).addTo(m);
     m.on('click', (e: L.LeafletMouseEvent) => handlers.current.onMapClick({ lat: e.latlng.lat, lng: e.latlng.lng }));
     map.current = m;
