@@ -49,6 +49,7 @@ const comparePaths = (a: Path, b: Path) =>
   a.hops - b.hops || b.availability - a.availability || b.margin - a.margin;
 
 function freeSpaceReachKm(p: LinkParams): number {
+  if (p.model === 3) return Infinity; // ITM provides total basic transmission loss.
   // Both gains and all fixed losses apply to every hop. Diffraction can only
   // reduce reach. Round the budget upward to allow for floating-point error.
   const lossBudgetDb = p.txPowerDbm + p.gainADbi - p.cableLossADb - p.marginDb

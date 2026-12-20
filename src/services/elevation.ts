@@ -8,7 +8,9 @@ const MAX_PER_REQUEST = 100;
 const cache = new Map<string, TerrainSample[]>();
 
 /** Target spacing between samples (m). The underlying DEM is ~90 m. */
-const SPACING_M = 120;
+export const SPACING_M = 120;
+const sources = new WeakMap<TerrainSample[], 'local' | 'remote'>();
+export const terrainSource = (samples: TerrainSample[]) => sources.get(samples);
 
 export function sampleCountFor(km: number): number {
   return Math.min(400, Math.max(30, Math.round((km * 1000) / SPACING_M)));
@@ -34,7 +36,8 @@ export async function fetchTerrainProfile(a: LatLng, b: LatLng, signal?: AbortSi
   if (hit) return hit;
 
   const points = samplePath(a, b, count);
-  const elevations = (await localElevations(points)) ?? (await fetchRemote(points, signal));
+  const local = await localElevations(points);
+  const elevations = local ?? (await fetchRemote(points, signal));
 
   const samples: TerrainSample[] = points.map((p, i) => ({
     lat: p.lat,
@@ -42,6 +45,7 @@ export async function fetchTerrainProfile(a: LatLng, b: LatLng, signal?: AbortSi
     h: elevations[i],
     d: (total * i) / (points.length - 1),
   }));
+  sources.set(samples, local ? 'local' : 'remote');
   cache.set(key, samples);
   return samples;
 }

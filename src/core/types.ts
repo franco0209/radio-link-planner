@@ -14,6 +14,10 @@ export interface TerrainSample {
 }
 
 export interface LinkParams {
+  model?: number;
+  geoK?: number;
+  rainRate?: number;
+  rainPct?: number;
   /** Carrier frequency in MHz. */
   freqMHz: number;
   /** Transmit power at the radio port in dBm. */
@@ -54,11 +58,14 @@ export interface ProfilePoint {
 }
 
 export interface LinkAnalysis {
+  midpoint?: LatLng;
   distanceKm: number;
   profile: ProfilePoint[];
   fsplDb: number;
   eirpDbm: number;
-  /** Worst-case obstruction diffraction loss (single knife edge), dB. */
+  diffractionTerms?: number[];
+  modelUsed?: number;
+  pathLossDb?: number;
   diffractionDb: number;
   rxLevelDbm: number;
   fadeMarginDb: number;

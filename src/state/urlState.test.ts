@@ -14,7 +14,7 @@ describe('url state', () => {
         { lat: -16.4, lng: -71.5, heightM: 15 },
         { lat: -16.401, lng: -71.45, heightM: 20 },
       ],
-      params: { ...DEFAULT_PARAMS, freqMHz: 2437, heightAM: 25 },
+      params: { ...DEFAULT_PARAMS, freqMHz: 2437, heightAM: 25, geoK: 0.00002, rainRate: 42, rainPct: 0.1 },
     };
     const back = decodeState('#' + encodeState(state));
     expect(back.a).toEqual(A);

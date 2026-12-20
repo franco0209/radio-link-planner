@@ -1,3 +1,6 @@
+import { interpolate } from './geo';
+import { deygout, deltaBullington } from './propagation';
+import { itmLoss } from './itm';
 import { availabilityPct, earthBulgeM, freeSpaceLossDb, fresnelRadiusM, knifeEdgeLossDb } from './rf';
 import type { LinkAnalysis, LinkParams, ProfilePoint, Reason, TerrainSample, Verdict } from './types';
 
@@ -9,6 +12,10 @@ export const HEALTHY_FADE_MARGIN_DB = 15;
 export const MAX_EXTRA_HEIGHT_M = 200;
 
 export const DEFAULT_PARAMS: LinkParams = {
+  model: 0,
+  geoK: 0,
+  rainRate: 0,
+  rainPct: 0.01,
   freqMHz: 5800,
   txPowerDbm: 23,
   gainADbi: 23,
@@ -76,13 +83,22 @@ export function analyzeLink(samples: TerrainSample[], p: LinkParams, opts: Analy
   const fsplDb = freeSpaceLossDb(distanceKm, p.freqMHz);
   const eirpDbm = p.txPowerDbm + p.gainADbi - p.cableLossADb;
 
-  // Single worst obstruction treated as one knife edge (conservative for multi-peak paths).
+  const itm = p.model === 3 ? itmLoss(samples, p.heightAM, p.heightBM, p.freqMHz) : null;
+  const modelUsed = p.model === 3 && itm === null ? 0 : (p.model ?? 0);
+  const diffractionTerms = opts.heightSearch !== false && (modelUsed === 1 || modelUsed === 2) ? [] : undefined;
   const diffractionDb =
-    worst.clearance < worst.fresnel
-      ? knifeEdgeLossDb(-worst.clearance, worst.d, distanceKm - worst.d, p.freqMHz)
-      : 0;
+    itm !== null || modelUsed === 4
+      ? 0
+      : modelUsed === 1
+        ? deygout(profile, p.freqMHz, diffractionTerms)
+        : modelUsed === 2
+          ? deltaBullington(samples, p, diffractionTerms)
+          : worst.clearance < worst.fresnel
+            ? knifeEdgeLossDb(-worst.clearance, worst.d, distanceKm - worst.d, p.freqMHz)
+            : 0;
 
-  const rxLevelDbm = eirpDbm - fsplDb - diffractionDb - p.marginDb + p.gainBDbi - p.cableLossBDb;
+  const pathLossDb = itm ?? fsplDb + diffractionDb;
+  const rxLevelDbm = eirpDbm - pathLossDb - p.marginDb + p.gainBDbi - p.cableLossBDb;
   const fadeMarginDb = rxLevelDbm - p.rxSensitivityDbm;
 
   const blocked = worst.clearance < 0;
@@ -97,10 +113,14 @@ export function analyzeLink(samples: TerrainSample[], p: LinkParams, opts: Analy
 
   return {
     distanceKm,
+    midpoint: opts.heightSearch === false ? undefined : interpolate(samples[0], samples[samples.length - 1], 0.5),
     profile,
     fsplDb,
     eirpDbm,
     diffractionDb,
+    diffractionTerms,
+    modelUsed,
+    pathLossDb,
     rxLevelDbm,
     fadeMarginDb,
     availabilityPct: availability,

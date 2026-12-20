@@ -1,3 +1,7 @@
+import { EquipmentPanel } from './components/EquipmentPanel';
+import { ElevationDetails } from './components/ElevationDetails';
+import { Procedure } from './components/Procedure';
+import { PropagationPanel } from './components/PropagationPanel';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlgorithmPanel } from './components/AlgorithmPanel';
 import type { AlgorithmId, ComparisonRow } from './core/algorithms';
@@ -85,7 +89,9 @@ export default function App() {
   const [keepSites, setKeepSites] = useState(false);
   const [lockedHeights, setLockedHeights] = useState<boolean[]>([]);
   const [limitedScope, setLimitedScope] = useState(false);
-  const [undo, setUndo] = useState<{ endpoints: string; repeaters: Repeater[]; locks: boolean[] } | null>(null);
+  const [cancelled,setCancelled]=useState('');
+  const [equipment,setEquipment] = useState(false);
+  const [undo, setUndo] = useState<{ params?: LinkParams; endpoints: string; repeaters: Repeater[]; locks: boolean[] } | null>(null);
   const [previewIdx, setPreviewIdx] = useState<number | null>(null);
   const [algorithm, setAlgorithm] = useState<AlgorithmId>('auto');
   const [comparison, setComparison] = useState<ComparisonRow[]>([]);
@@ -196,6 +202,7 @@ export default function App() {
     searchCtrl.current?.abort();
     setComparing(false);
     setComparison([]);
+    setCancelled('');
     setSuggesting(false);
     setSuggestions(null);
     setPreviewIdx(null);
@@ -351,13 +358,14 @@ export default function App() {
   };
 
   const suggest = async () => {
-    if (!canSuggest || !hopSamples || !a || !b) return;
+    if (!canSuggest || !hopSamples || !a || !b || suggesting || comparing) return;
     cancelSearch();
     lastAutomatic.current = evaluationKey;
     setPreviewIdx(null);
     setOffFailed(false);
     setValidationNote(null);
     setLimitedScope(false);
+    setCancelled('');
     setSuggesting(true);
     setSuggestionKey(evaluationKey);
     setSuggestions(null);
@@ -436,10 +444,11 @@ export default function App() {
       dominatesScore(routeScore(q.repeaters, q.minFadeMarginDb), routeScore(r.repeaters, r.minFadeMarginDb))));
   }, [suggestions, suggestionKey, evaluationKey, route, repeaters, objective]);
 
-  const replaceDesign = (reps: Repeater[], locks: boolean[]) => {
+  const replaceDesign = (reps: Repeater[], locks: boolean[], nextParams = params) => {
     cancelSearch();
-    lastAutomatic.current = JSON.stringify([encodeState({ a, b, repeaters: reps, params }), keepSites && reps.length > 0, locks, algorithm]);
+    lastAutomatic.current = JSON.stringify([encodeState({ a, b, repeaters: reps, params: nextParams }), keepSites && reps.length > 0, locks, algorithm]);
     if (!reps.length) setKeepSites(false);
+    setParams(nextParams);
     setLockedHeights(locks);
     setRepeaters(reps);
     setSuggestions(null);
@@ -487,6 +496,22 @@ export default function App() {
   const previewRoute = useMemo(() => candidate?.hopTerrain ? analyzeRoute(candidate.hopTerrain, params,
     [params.heightAM, ...candidate.repeaters.map(r => r.heightM), params.heightBM]) : null, [candidate, params]);
 
+  const optText={
+    es:['Repetidores','Equipos','Análisis completado','Opciones encontradas','Sin mejoras','Modifica el diseño o las restricciones para volver a calcular.','Cambios aplicados','Resultados disponibles','Cancelar búsqueda','Búsqueda cancelada','Sin opciones viables'],
+    en:['Repeaters','Equipment','Analysis complete','Options found','No improvements','Change the design or constraints to recalculate.','Changes applied','View results','Cancel search','Search cancelled','No viable options'],
+    pt:['Repetidores','Equipamentos','Análise concluída','Opções encontradas','Sem melhorias','Altere o projeto ou as restrições para recalcular.','Alterações aplicadas','Ver resultados','Cancelar busca','Busca cancelada','Sem opções viáveis']
+  }[lang];
+  const done=ranked!==null && !suggesting && !offFailed && validationNote!=='failed';
+  const [active,setActive]=useState(0);
+  const sidebar=useRef<HTMLElement>(null);
+  const modules={es:['Enlace','Radio','Modelos','Optimizar'],en:['Link','Radio','Models','Optimize'],pt:['Enlace','Rádio','Modelos','Otimizar']}[lang];
+  const noSearch={es:'Selecciona dos sitios con terreno real y suficiente distancia para buscar repetidores.',en:'Select two sites with real terrain and enough separation to search for repeaters.',pt:'Selecione dois locais com terreno real e distância suficiente para buscar repetidores.'}[lang];
+  function openModule(index:number){
+    setActive(index);
+    setPreviewIdx(null);
+    if(sidebar.current) sidebar.current.scrollTop=0;
+  }
+
   return (
     <div className="app">
       <header className="topbar">
@@ -527,80 +552,11 @@ export default function App() {
         </div>
       </header>
 
-      <aside className="sidebar" aria-label={t.app.settings}>
-        {route && <ResultPanel route={route} names={names} onApplyHeight={canRaiseHop ? applyHopHeight : undefined} reoptimizing={repeaters.length > 0 || route.verdict !== 'blocked'} onSuggest={canSuggest && !comparing ? suggest : undefined} suggesting={suggesting} />}
-
-        {canSuggest && (
-          <section className="card reoptimization">
-            <label className="reoptimization-objective">{t.suggest.objective} <select value={objective} onChange={e => {
-              if ((!ranked || validationNote === 'failed') && !suggesting) {
-                if (comparing) cancelSearch();
-                lastAutomatic.current = '';
-              }
-              setObjective(e.target.value as Objective);
-              setPreviewIdx(null);
-            }}>
-              {OBJECTIVES.map(id => <option key={id} value={id}>{t.suggest.objectives[id]}</option>)}
-            </select></label>
-            {repeaters.length > 0 && (
-              <div className="reoptimization-locks">
-                <label><input type="checkbox" checked={keepSites}
-                  onChange={e => setKeepSites(e.target.checked)} /> {t.suggest.keepSites}</label>
-                {repeaters.map((_, i) => (
-                  <label key={i}><input type="checkbox" checked={!!lockedHeights[i]} onChange={e => {
-                    const next = repeaters.map((__, k) => k === i ? e.target.checked : !!lockedHeights[k]);
-                    setLockedHeights(next);
-                  }} /> {t.suggest.lockHeight(i + 1)} </label>
-                ))}
-              </div>
-            )}
-            {undo?.endpoints === endpointKey && (
-              <button type="button" className="btn btn-small" onClick={() => {
-                replaceDesign(undo.repeaters, undo.locks);
-                setUndo(null);
-              }}>{t.suggest.undo}</button>
-            )}
-            {validationNote === 'failed' && !ranked && <p role="status">{t.suggest.failed}</p>}
-          </section>
-        )}
-
-        {ranked && (
-          <SuggestionPanel
-            suggestions={ranked}
-            limitedScope={limitedScope}
-            reoptimizing={repeaters.length > 0 || route?.verdict !== 'blocked'}
-            current={route ? { repeaters, margin: route.minFadeMarginDb, availability: route.availabilityPct } : undefined}
-            searchingOff={searchingOff}
-            offFailed={offFailed}
-            validationNote={validationNote}
-            onApply={applySuggestion}
-            onPreview={setPreviewIdx}
-            onClose={() => {
-              lastAutomatic.current = evaluationKey;
-              cancelSearch();
-              setSuggestions(null);
-              setPreviewIdx(null);
-            }}
-          />
-        )}
-
-        {canSuggest && (
-          <AlgorithmPanel
-            value={algorithm}
-            fixedSites={keepSites}
-            onChange={id => {
-              setAlgorithm(id);
-              setSuggestions(null);
-              setPreviewIdx(null);
-            }}
-            onCompare={compare}
-            onCancel={cancelSearch}
-            busy={suggesting || searchingOff || comparing}
-            comparing={comparing}
-            rows={comparison}
-          />
-        )}
-
+      <aside ref={sidebar} className="sidebar" aria-label={t.app.settings}>
+        <nav className="modules" aria-label={t.app.settings}>
+          {modules.map((label,i)=><button type="button" key={i} aria-pressed={active===i}
+            onClick={()=>openModule(i)}>{label}</button>)}
+        </nav>
         {terrain.status === 'loading' && (
           <div className="card status" role="status">
             <span className="spinner" aria-hidden="true" /> {t.app.loadingTerrain}
@@ -627,6 +583,11 @@ export default function App() {
           </p>
         )}
 
+        <div className="module-content overview" hidden={active!==0}>
+        {route && <ResultPanel route={route} names={names} onApplyHeight={canRaiseHop ? applyHopHeight : undefined} showResults={done} reoptimizing={repeaters.length > 0 || route.verdict !== 'blocked'} onSuggest={canSuggest && !comparing ? () => { setEquipment(false); openModule(3); if (!done) void suggest(); } : undefined} suggesting={suggesting} />}
+
+        {route && hopSamples && <ElevationDetails key={routeKey} route={route} hops={hopSamples} names={names} flat={!realTerrain} />}
+        {route && <Procedure params={params} names={names} route={route} />}
         {!a && !b && (
           <div className="card empty">
             <h2>{t.empty.title}</h2>
@@ -673,9 +634,119 @@ export default function App() {
           />
         </section>
 
+        <p className="footnote">{t.app.footnote}</p>
+        </div>
+        {active!==0 && route && <button className="module-summary" onClick={()=>openModule(0)}>
+          <strong>{t.result[route.verdict]}</strong> · {route.totalKm.toFixed(2)} km · {route.minFadeMarginDb.toFixed(1)} dB
+        </button>}
+        <div className="module-content" hidden={active!==1}>
         <RadioForm params={params} onChange={patchParams} />
 
-        <p className="footnote">{t.app.footnote}</p>
+        </div>
+        <div className="module-content" hidden={active!==2}>
+        <PropagationPanel params={params} onChange={patchParams} route={route} design={designKey}
+          ends={canSuggest && a && b ? [a,b] : null} load={loadDirect} />
+        </div>
+        <div className="module-content" hidden={active!==3}>
+        {!canSuggest && <p className="card">{noSearch}</p>}
+        {canSuggest && <div className="opt-mode">
+          {[false,true].map((mode,i)=><button type="button" key={i} aria-pressed={equipment===mode} onClick={()=>{setEquipment(mode); setPreviewIdx(null);}}>{optText[i]}</button>)}
+        </div>}
+        {undo?.endpoints===endpointKey && <div className="opt-feedback">
+          <strong>{optText[6]}</strong>
+          <button type="button" className="btn btn-small" onClick={()=>{
+            replaceDesign(undo.repeaters,undo.locks,undo.params);
+            setUndo(null);
+          }}>{t.suggest.undo}</button>
+        </div>}
+        {canSuggest && equipment && route && hopSamples &&
+          <EquipmentPanel key={evaluationKey} params={params} route={route} hops={hopSamples}
+            masts={repeaters.map(r=>r.heightM)} locks={lockedHeights}
+            apply={(next,heights)=>{
+              setUndo({endpoints:endpointKey,repeaters,locks:lockedHeights,params});
+              replaceDesign(repeaters.map((r,i)=>({...r,heightM:heights[i]})),lockedHeights,next);
+              if(sidebar.current) sidebar.current.scrollTop=0;
+            }}/>}
+        <div className="module-content" hidden={equipment}>
+        {canSuggest && <div role="status" aria-live="polite">
+          {suggesting ? <div className="opt-feedback"><span className="spinner" aria-hidden="true"/>{searchingOff?t.suggest.searchingOff:t.suggest.searching}
+            <button className="btn btn-small" onClick={()=>{cancelSearch();setSuggestions(null);setPreviewIdx(null);setCancelled(evaluationKey)}}>{optText[8]}</button></div>
+          : ranked ? <div className="opt-feedback">
+            <strong>{validationNote==='failed'?t.suggest.failed:offFailed?t.suggest.offFailed:!ranked.length?(route?.verdict==='good'?optText[4]:optText[10]):!ranked.some(item=>item.verdict==='good')?optText[10]:optText[2]}</strong>
+            <span>{optText[3]} · {ranked.length}</span>
+            {done && !ranked.length && <span>{optText[5]}</span>}
+          </div>:cancelled===evaluationKey?<p>{optText[9]}</p>:null}
+        </div>}
+        {canSuggest && !done && !suggesting && <button type="button" className="btn btn-primary btn-block" disabled={comparing} onClick={suggest}>
+          {repeaters.length || route?.verdict !== 'blocked' ? t.suggest.reoptimize : t.suggest.button}
+        </button>}
+        {canSuggest && (
+          <section className="card reoptimization">
+            <label className="reoptimization-objective">{t.suggest.objective} <select value={objective} onChange={e => {
+              if ((!ranked || validationNote === 'failed') && !suggesting) {
+                if (comparing) cancelSearch();
+                lastAutomatic.current = '';
+              }
+              setObjective(e.target.value as Objective);
+              setPreviewIdx(null);
+            }}>
+              {OBJECTIVES.map(id => <option key={id} value={id}>{t.suggest.objectives[id]}</option>)}
+            </select></label>
+            {repeaters.length > 0 && (
+              <div className="reoptimization-locks">
+                <label><input type="checkbox" checked={keepSites}
+                  onChange={e => setKeepSites(e.target.checked)} /> {t.suggest.keepSites}</label>
+                {repeaters.map((_, i) => (
+                  <label key={i}><input type="checkbox" checked={!!lockedHeights[i]} onChange={e => {
+                    const next = repeaters.map((__, k) => k === i ? e.target.checked : !!lockedHeights[k]);
+                    setLockedHeights(next);
+                  }} /> {t.suggest.lockHeight(i + 1)} </label>
+                ))}
+              </div>
+            )}
+            {validationNote === 'failed' && !ranked && <p role="status">{t.suggest.failed}</p>}
+          </section>
+        )}
+
+        {ranked && !suggesting && (
+          <SuggestionPanel
+            suggestions={ranked}
+            limitedScope={limitedScope}
+            reoptimizing={repeaters.length > 0 || route?.verdict !== 'blocked'}
+            current={route ? { repeaters, margin: route.minFadeMarginDb, availability: route.availabilityPct } : undefined}
+            searchingOff={searchingOff}
+            offFailed={offFailed}
+            validationNote={validationNote}
+            onApply={item => { applySuggestion(item); openModule(0); }}
+            onPreview={setPreviewIdx}
+            onClose={() => {
+              lastAutomatic.current = evaluationKey;
+              cancelSearch();
+              setSuggestions(null);
+              setPreviewIdx(null);
+            }}
+          />
+        )}
+
+        {canSuggest && (
+          <AlgorithmPanel
+            value={algorithm}
+            fixedSites={keepSites}
+            onChange={id => {
+              setAlgorithm(id);
+              setSuggestions(null);
+              setPreviewIdx(null);
+            }}
+            onCompare={compare}
+            onCancel={cancelSearch}
+            busy={suggesting || searchingOff || comparing}
+            comparing={comparing}
+            rows={comparison}
+          />
+        )}
+
+        </div>
+        </div>
       </aside>
 
       <main className="stage">

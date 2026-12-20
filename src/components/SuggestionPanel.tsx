@@ -64,6 +64,8 @@ export function SuggestionPanel({ suggestions, searchingOff, offFailed, limitedS
               <li
                 key={i}
                 className="option"
+                tabIndex={0}
+                onPointerDown={event => { if (event.pointerType === 'touch') onPreview(i); }}
                 onMouseEnter={() => onPreview(i)}
                 onMouseLeave={() => onPreview(null)}
                 onFocus={() => onPreview(i)}
@@ -97,9 +99,6 @@ export function SuggestionPanel({ suggestions, searchingOff, offFailed, limitedS
                     {' '}{signed(after.height - before.height)} m max · {signed(after.meters - before.meters)} m ·
                     {' '}{signed(after.margin - before.margin, 2)} dB · {signed(s.availabilityPct - current.availability, 8)} pp</p>;
                 })()}
-                <button type="button" className="btn btn-small" onClick={() => onPreview(i)}>
-                  {t.suggest.preview}
-                </button>
                 <button type="button" className="btn btn-small" disabled={s.verdict !== 'good'} onClick={() => onApply(s)}>
                   {t.suggest.apply}
                 </button>

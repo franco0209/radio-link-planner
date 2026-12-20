@@ -40,6 +40,7 @@ interface ResultPanelProps {
   onSuggest?: () => void;
   /** True while the suggestion search runs. */
   suggesting?: boolean;
+  showResults?: boolean;
   reoptimizing?: boolean;
 }
 
@@ -47,12 +48,12 @@ const fadeTone = (db: number): Metric['tone'] => (db >= HEALTHY_FADE_MARGIN_DB ?
 const clearTone = (pct: number): Metric['tone'] => (pct >= 60 ? 'ok' : pct >= 0 ? 'warn' : 'bad');
 const availTone = (pct: number): Metric['tone'] => (pct >= 99.9 ? 'ok' : pct >= 99 ? 'warn' : 'bad');
 
-export function ResultPanel({ route, names, onApplyHeight, onSuggest, suggesting, reoptimizing }: ResultPanelProps) {
-  const { t } = useI18n();
+export function ResultPanel({ route, names, onApplyHeight, onSuggest, suggesting, reoptimizing, showResults }: ResultPanelProps) {
+  const { t, lang } = useI18n();
   const multi = route.hops.length > 1;
   const weak = route.hops[route.weakestHop];
   const weakName = t.route.hopName(names[route.weakestHop], names[route.weakestHop + 1]);
-  const clearPct = (r: number) => Math.max(-100, Math.min(999, r * 100));
+  const clearPct = (r: number) => r * 100;
 
   const metrics: Metric[] = multi
     ? [
@@ -61,7 +62,7 @@ export function ResultPanel({ route, names, onApplyHeight, onSuggest, suggesting
         { label: t.route.weakestFade, value: `${route.minFadeMarginDb.toFixed(1)} dB`, tone: fadeTone(route.minFadeMarginDb), hint: t.route.weakestFadeHint },
         {
           label: t.route.weakestClearance,
-          value: `${clearPct(route.minClearanceRatio).toFixed(0)} %`,
+          value: Number.isFinite(route.minClearanceRatio) ? `${clearPct(route.minClearanceRatio).toFixed(0)} %` : "—",
           tone: clearTone(clearPct(route.minClearanceRatio)),
           hint: t.route.weakestClearanceHint,
         },
@@ -79,7 +80,7 @@ export function ResultPanel({ route, names, onApplyHeight, onSuggest, suggesting
         { label: t.result.rx, value: `${weak.rxLevelDbm.toFixed(1)} dBm`, hint: t.result.rxHint },
         {
           label: t.result.fresnel,
-          value: `${clearPct(weak.minClearanceRatio).toFixed(0)} %`,
+          value: Number.isFinite(weak.minClearanceRatio) ? `${clearPct(weak.minClearanceRatio).toFixed(0)} %` : "—",
           tone: clearTone(clearPct(weak.minClearanceRatio)),
           hint: t.result.fresnelHint,
         },
@@ -111,7 +112,7 @@ export function ResultPanel({ route, names, onApplyHeight, onSuggest, suggesting
 
       {onSuggest && (
         <button type="button" className="btn btn-block" onClick={onSuggest} disabled={suggesting} title={t.suggest.hint}>
-          {suggesting ? t.suggest.searching : reoptimizing ? t.suggest.reoptimize : t.suggest.button}
+          {suggesting ? t.suggest.searching : showResults ? {es:'Ver resultados',en:'View results',pt:'Ver resultados'}[lang] : reoptimizing ? t.suggest.reoptimize : t.suggest.button}
         </button>
       )}
 
@@ -143,7 +144,7 @@ export function ResultPanel({ route, names, onApplyHeight, onSuggest, suggesting
         </div>
       )}
 
-      {!multi && weak.diffractionDb > 0.5 && (
+      {!multi && !weak.modelUsed && weak.diffractionDb > 0.5 && (
         <p className="note">{t.result.diffraction(weak.diffractionDb.toFixed(1), weak.worstAtKm.toFixed(1))}</p>
       )}
     </section>

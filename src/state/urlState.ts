@@ -12,6 +12,10 @@ export interface PlannerState {
 }
 
 const NUMERIC_KEYS: (keyof LinkParams)[] = [
+  'model',
+  'geoK',
+  'rainRate',
+  'rainPct',
   'freqMHz',
   'txPowerDbm',
   'gainADbi',
@@ -51,7 +55,7 @@ export function encodeState(s: PlannerState): string {
   if (s.b) q.set('b', fmtPoint(s.b));
   s.repeaters.slice(0, MAX_REPEATERS).forEach((r, i) => q.set(`r${i + 1}`, `${fmtPoint(r)},${r.heightM}`));
   for (const k of NUMERIC_KEYS) {
-    if (s.params[k] !== DEFAULT_PARAMS[k]) q.set(k, String(s.params[k]));
+    if (s.params[k] !== undefined && s.params[k] !== DEFAULT_PARAMS[k]) q.set(k, String(s.params[k]));
   }
   return q.toString();
 }
@@ -63,13 +67,20 @@ export function decodeState(hash: string): PlannerState {
     const raw = q.get(k);
     if (raw === null) continue;
     const n = Number(raw);
+    if (k === 'model' && ![0, 1, 2, 3, 4].includes(n)) continue;
+    if (k === 'rainRate' && (n < 0 || n > 1000)) continue;
+    if (k === 'rainPct' && (n < 0.001 || n > 1)) continue;
+    if (k === 'geoK' && (n <= 0 || n > 1)) continue;
     if (Number.isFinite(n)) params[k] = n;
   }
   const a = parsePoint(q.get('a'));
   const b = parsePoint(q.get('b'));
   // Repeaters make no sense without both ends.
-  const repeaters = a && b
-    ? Array.from({ length: MAX_REPEATERS }, (_, i) => parseRepeater(q.get(`r${i + 1}`))).filter((r): r is Repeater => r !== null)
-    : [];
+  const repeaters =
+    a && b
+      ? Array.from({ length: MAX_REPEATERS }, (_, i) => parseRepeater(q.get(`r${i + 1}`))).filter(
+          (r): r is Repeater => r !== null,
+        )
+      : [];
   return { a, b, repeaters, params };
 }

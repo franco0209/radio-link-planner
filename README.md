@@ -178,3 +178,39 @@ Terrain: Copernicus DEM GLO-90, bundled for Peru from the [AWS Open Data bucket]
 ## License
 
 MIT
+
+## Propagation models
+
+The Propagation panel selects the path loss calculation for each hop and saves it in the URL. Existing links use Knife Edge. Compare models starts independent automatic searches on the direct profile, ignoring existing repeaters and locks. It shows the first validated solution for each search. All searches keep the same line-of-sight and Fresnel criteria. Greater predicted NLOS signal alone cannot make a blocked hop pass.
+
+- Deygout uses recursive single-edge loss on the curvature-adjusted profile. Closely spaced peaks can lead to large accumulated losses.
+- Delta-Bullington uses the P.1812 diffraction procedure for land, vertical polarization, effective radius from the selected k factor. Only the diffraction component is implemented. The 40 km flat reference (10 m masts, 5.8 GHz) was checked against Py1812.
+- Longley-Rice uses NTIA ITM TLS point-to-point median total basic loss, vertical polarization, climate 5, N0 301, relative permittivity 15, conductivity 0.008 S/m, mdvar 12. These illustrative defaults are not calibrated for Peru. ITM uses its own refraction internally. The planner accepts ITM warning results and falls back to Knife Edge on errors, missing WebAssembly or unsupported hops (including distances below 1 km and frequencies above 20 GHz).
+- P.530-17 equation 7 estimates deep fade exceedance in the average worst month. The display uses a 15 dB minimum margin as a screening heuristic. Rain and multipath are separate diagnostics. Neither changes annual Vigants-Barnett availability or route optimization.
+
+### Regional climate and rain
+
+The climate panel samples each hop midpoint from a bundled crop spanning 21° S to 3° N and 84° W to 66° W. It uses bilinear interpolation on the native grids. The automatic geoclimatic K uses the P.453 DN65 gradient at 1% (0.75°) and P.530 terrain roughness (0.5°). This K is distinct from the effective Earth radius factor. Rainfall R0.01 comes from P.837-7 (0.125°). Zero selects automatic inputs. Positive overrides apply to all hops and persist in the URL. Outside the maps provide manual values.
+
+P.838-3 vertical polarization and P.530-17 equations 32–35 give the attenuation exceeded for a chosen percentage of the year (0.001–1%, default 0.01%). The implementation applies the same scaling curve as ITU-Rpy even at 0.01%. The rain result is limited to 1–100 GHz and up to 60 km. Remaining margin subtracts this attenuation once from the current fade margin. Remove manual rain allowances before interpreting it. A dash indicates unsupported inputs or missing data.
+
+The map extract can be rebuilt with Python and itur==0.4.0 by running python scripts/peru-climate.py. See [ITU-Rpy license](docs/ITUR-LICENSE.txt), [P.530-17](https://www.itu.int/rec/R-REC-P.530-17-201712-S/en), [P.838-3](https://www.itu.int/rec/R-REC-P.838-3-200503-I/en) and [P.837-7](https://www.itu.int/rec/R-REC-P.837-7-201706-I/en).
+
+Regression cases in src/core/climate.test.ts compare computed values with ITU-Rpy 0.4.0 for a horizontal 10 km path at 18 GHz with vertical polarization, 100 m terminal altitudes and 20 dB fade margin. These are synthetic reference cases, not measured links.
+
+| Midpoint | R0.01 mm/h | Rain at 0.01% (dB) | Worst-month deep fade (%) |
+|---|---:|---:|---:|
+| Arequipa (-16.55, -71.70) | 9.7964 | 6.3281 | 0.00144851 |
+| Iquitos (-3.75, -73.25) | 99.156 | 42.0390 | 0.02887851 |
+| Lima (-12, -77) | 8.992 | 5.9139 | 0.00068938 |
+
+### Rebuilding ITM
+
+To rebuild the embedded WebAssembly from the project root with Python and Zig 0.13.0, run the following after npm ci. See [NTIA release](docs/NTIA-LICENSE.md). The regression fixture is the first line of NTIA pfls.csv, paired with the first prediction in p2p.csv.
+
+~~~sh
+git clone https://github.com/NTIA/itm.git node_modules/ntia-src
+git -C node_modules/ntia-src checkout 62168e686e8af4a234cf3f8067d80b543a5d52ef
+python -m pip install ziglang==0.13.0
+python scripts/build-itm.py
+~~~
